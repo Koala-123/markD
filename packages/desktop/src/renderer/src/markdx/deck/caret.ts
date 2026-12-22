@@ -27,6 +27,13 @@ export const caretSlideIndex = (): number => {
  * `#` and turns the heading into a paragraph.
  */
 export const moveCaretToSlide = (index: number): void => {
+  // A slide past the last `---` was generated (the References): it has no
+  // place in the editor to put a caret, so leave the editor and keep the slide.
+  if (index > breaks().length) {
+    window.getSelection()?.removeAllRanges()
+    currentFallback = index
+    return
+  }
   const marker = index === 0 ? undefined : breaks()[index - 1]
   const editor = document.querySelector<HTMLElement>('.editor-component')
   if (!editor) return

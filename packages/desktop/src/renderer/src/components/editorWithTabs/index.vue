@@ -6,6 +6,7 @@
     <tabs v-show="showTabBar" />
     <format-toolbar v-show="!sourceCode" />
     <notebook-sections v-if="viewMode === 'notebook'" />
+    <citation-status />
     <div
       class="container"
       :class="{ 'with-deck': viewMode === 'deck' || viewMode === 'notebook' }"
@@ -40,6 +41,7 @@ import FormatToolbar from '../formatToolbar/index.vue'
 import DeckPane from '../deckPane/index.vue'
 import NotebookSections from '../notebookPane/sections.vue'
 import NotebookPages from '../notebookPane/pages.vue'
+import CitationStatus from '../citationStatus/index.vue'
 import { useModeStore } from '@/store/markdxMode'
 
 defineProps<{

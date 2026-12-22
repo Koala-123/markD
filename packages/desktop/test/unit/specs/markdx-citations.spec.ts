@@ -85,10 +85,12 @@ describe('bibtex', () => {
   })
 
   it('reads CSL-JSON, preferring a citation key to Zotero\'s item URL', () => {
-    const items = parseCslJson(JSON.stringify({ items: [
-      { id: 'http://zotero.org/users/local/abc/items/ZZ11', 'citation-key': 'kept2021', type: 'book' },
-      { id: 'http://zotero.org/users/local/abc/items/YY22', type: 'book' }
-    ] }))
+    const items = parseCslJson(JSON.stringify({
+      items: [
+        { id: 'http://zotero.org/users/local/abc/items/ZZ11', 'citation-key': 'kept2021', type: 'book' },
+        { id: 'http://zotero.org/users/local/abc/items/YY22', type: 'book' }
+      ]
+    }))
     expect(items.map((item) => item.id)).toEqual(['kept2021', 'YY22'])
   })
 
@@ -139,7 +141,7 @@ describe('Zotero tiers', () => {
   let routes: Record<string, (res: http.ServerResponse) => void>
   let dir: string
 
-  beforeEach(async () => {
+  beforeEach(async() => {
     routes = {}
     server = http.createServer((req, res) => {
       const handler = routes[(req.url ?? '').split('?')[0]]
@@ -153,17 +155,17 @@ describe('Zotero tiers', () => {
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'markdx-bib-'))
   })
-  afterEach(async () => {
+  afterEach(async() => {
     await new Promise((resolve) => server.close(resolve))
     fs.rmSync(dir, { recursive: true, force: true })
   })
 
-  it('picks a citation through Better BibTeX', async () => {
+  it('picks a citation through Better BibTeX', async() => {
     routes['/better-bibtex/cayw'] = (res) => res.end('[@smith2020]')
     expect(await pickCitation(base)).toEqual({ status: 'ok', text: '[@smith2020]' })
   })
 
-  it('reports a closed picker, a missing plugin and nonsense separately', async () => {
+  it('reports a closed picker, a missing plugin and nonsense separately', async() => {
     routes['/better-bibtex/cayw'] = (res) => res.end('')
     expect(await pickCitation(base)).toEqual({ status: 'error', code: 'canceled' })
     routes['/better-bibtex/cayw'] = (res) => res.end('<script>alert(1)</script>')
@@ -172,20 +174,20 @@ describe('Zotero tiers', () => {
     expect(await pickCitation(base)).toEqual({ status: 'error', code: 'unavailable' })
   })
 
-  it('says unavailable when nothing is listening', async () => {
+  it('says unavailable when nothing is listening', async() => {
     await new Promise((resolve) => server.close(resolve))
     expect(await pickCitation(base)).toEqual({ status: 'error', code: 'unavailable' })
     server = http.createServer()
   })
 
-  it('tier 1: reads the library from Better BibTeX', async () => {
+  it('tier 1: reads the library from Better BibTeX', async() => {
     routes['/better-bibtex/export/library'] = (res) => res.end(BIB)
     const result = await loadLibrary({}, base)
     expect(result).toMatchObject({ status: 'ok', source: 'better-bibtex' })
     expect(result.status === 'ok' && result.items.map((i) => i.id)).toEqual(['smith2020', 'doe2019'])
   })
 
-  it('tier 2: falls to the Zotero local API, paging until a short page', async () => {
+  it('tier 2: falls to the Zotero local API, paging until a short page', async() => {
     const page = (n: number) => JSON.stringify({ items: Array.from({ length: n }, (_v, i) => ({ id: `http://zotero.org/users/local/x/items/K${i}`, type: 'book' })) })
     let calls = 0
     routes['/api/users/0/items'] = (res) => res.end(calls++ === 0 ? page(100) : page(3))
@@ -194,13 +196,19 @@ describe('Zotero tiers', () => {
     expect(result.status === 'ok' && result.items).toHaveLength(103)
   })
 
-  it('says the local API is off when Zotero answers 403', async () => {
+  it('says Zotero is unavailable when every tier gets no answer', async() => {
+    const result = await loadLibrary({}, base)
+    expect(result).toMatchObject({ status: 'error', code: 'unavailable' })
+    expect(result.attempts.map((a) => a.tier)).toEqual(['better-bibtex', 'better-bibtex', 'better-bibtex', 'zotero'])
+  })
+
+  it('says the local API is off when Zotero answers 403', async() => {
     routes['/better-bibtex/export/library'] = (res) => { res.statusCode = 403; res.end('off') }
     const result = await loadLibrary({}, base)
     expect(result).toMatchObject({ status: 'error', code: 'disabled' })
   })
 
-  it('tier 3: a document that names a bibliography uses only that file', async () => {
+  it('tier 3: a document that names a bibliography uses only that file', async() => {
     fs.writeFileSync(path.join(dir, 'refs.bib'), BIB)
     let asked = false
     routes['/better-bibtex/export/library'] = (res) => { asked = true; res.end('[]') }
@@ -209,14 +217,14 @@ describe('Zotero tiers', () => {
     expect(asked).toBe(false)
   })
 
-  it('refuses files that are not bibliographies or are missing', async () => {
+  it('refuses files that are not bibliographies or are missing', async() => {
     fs.writeFileSync(path.join(dir, 'secret.txt'), '@book{a, title={x}}')
     const result = await loadLibrary({ docPath: path.join(dir, 'doc.md'), bibliography: ['secret.txt', 'nope.bib', '../outside'] }, base)
     expect(result).toMatchObject({ status: 'error', code: 'no-library' })
     expect(result.attempts.map((a) => a.outcome)).toEqual(['io', 'io', 'io'])
   })
 
-  it('reports a file that is not valid JSON or BibTeX content as unusable', async () => {
+  it('reports a file that is not valid JSON or BibTeX content as unusable', async() => {
     fs.writeFileSync(path.join(dir, 'bad.json'), '{ not json')
     const result = await loadLibrary({ docPath: path.join(dir, 'doc.md'), bibliography: ['bad.json'] }, base)
     expect(result).toMatchObject({ status: 'error' })

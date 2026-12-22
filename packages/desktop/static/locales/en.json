@@ -1067,6 +1067,10 @@
           "png": "Deck: Export slides as PNG images",
           "pptx": "Deck: Export as PowerPoint (slides as pictures)"
         }
+      },
+      "citation": {
+        "pick": "Citation: Insert from Zotero",
+        "check": "Citation: Check the reference library"
       }
     },
     "deck": {
@@ -1102,7 +1106,26 @@
       "exported": "Exported to {path}",
       "exportFailed": "Export failed: {message}",
       "exportCanceled": "Export canceled",
-      "actions": "Present and export"
+      "actions": "Present and export",
+      "references": "References"
+    },
+    "citations": {
+      "inserted": "Inserted {text}.",
+      "canceled": "The Zotero picker was closed. Nothing was inserted.",
+      "noCaret": "Nothing was inserted. Put the cursor in a paragraph first; citations cannot go in code blocks or source view.",
+      "loaded": "Reference library: {count} references from {source}.",
+      "tried": "Tried",
+      "missing": "Not in the reference library: {keys}.",
+      "problem": {
+        "unavailable": "Zotero did not answer. Open Zotero with the Better BibTeX plugin and try again, or name a .bib file with a line such as \"bibliography: refs.bib\" in the front matter.",
+        "disabled": "Zotero is open but is not allowing connections. In Zotero, open Settings, Advanced, and turn on \"Allow other applications on this computer to communicate with Zotero\".",
+        "bad-response": "Zotero sent an answer markDX could not read.",
+        "no-library": "No reference library was found. Open Zotero, or add a line such as \"bibliography: refs.bib\" to the front matter.",
+        "too-big": "The reference library is too large to load.",
+        "io": "A bibliography file could not be read.",
+        "canceled": "The Zotero picker was closed."
+      },
+      "unknownStyle": "Citation style \"{style}\" is not built in, so APA is used. Built in: apa, ieee, chicago-author-date."
     }
   }
 }

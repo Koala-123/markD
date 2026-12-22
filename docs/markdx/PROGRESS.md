@@ -12,7 +12,7 @@ protected) and `BASELINE.md` (what "green" means here).
 | Phase 1: modes shell | **done**, pushed | `markdx/phase-1-modes` |
 | Phase 2: Marp decks | **done except the items in "Phase 2 not finished"**, pushed | `markdx/phase-2-marp` |
 | Phase 3: notebooks (note-taking) | **done except the items in "Phase 3 not finished"** | `markdx/phase-3-notebooks` |
-| Phase 4: Zotero | not started (Q1 answered: no upstream sync) | `markdx/phase-4-zotero` |
+| Phase 4: Zotero | **done except the items in "Phase 4 not finished"; never run against a live Zotero** | `markdx/phase-4-zotero` |
 | Phase 5: brand, UI, marketing | not started | `markdx/phase-5-brand` |
 
 ## Standing requirements added by the owner
@@ -249,9 +249,90 @@ touching its files.
   the test's folder tidy); the real trash was not exercised in a test.
 - Not looked at in a light theme or at narrow window widths.
 
+## Phase 4 (Zotero citations): what exists
+
+- **Syntax.** Pandoc citations: `[@key]`, `[see @a, p. 33; -@b]`. One line only. Not
+  inside code, front matter, links (`[@k](url)`, `[@k][ref]`, `[@k]: url`), images, or
+  after a backslash. `[me@example.com]` is not a citation.
+- **Muya.** A `citation` inline token (`packages/muya/src/inlineRenderer`, rule,
+  lexer, renderer, CSS). It keeps the text as typed and styles it as a chip; the
+  brackets show while the caret is in it. New `Muya.insertText()` puts text at the caret.
+  Pure additions, no existing Muya line changed.
+- **Three tiers for the library** (`src/main/markdx/zotero/zotero.ts`), best first:
+  1. Better BibTeX: the picker (`/better-bibtex/cayw?format=pandoc&brackets=1`) and its
+     export of the whole library (`/better-bibtex/export/library?/1/library.<ext>`,
+     tries `bibtex`, `bib`, `json`).
+  2. Zotero 7 local API (`/api/users/0/items?format=csljson`, paged by 100).
+  3. A `.bib`, `.bibtex`, `.biblatex` or CSL-JSON file named by `bibliography:` in the
+     front matter (one, a `[list]` or a `- list`). **A document that names a
+     bibliography uses only those files**, as Pandoc does, so its output does not depend
+     on what Zotero holds today.
+  Only 127.0.0.1 is contacted, with GET only. Each failure says which tier and URL.
+- **No Web API tier, so no key and no `keytar` use.** The brief lists three tiers; none
+  uses the Zotero Web API. If one is added, its key goes in `keytar`.
+- **Formatting.** citeproc-js 2.5.0 (renderer). Built-in styles `apa` (default), `ieee`,
+  `chicago-author-date`, English locale; chosen with `csl:` or `citation-style:` in the
+  front matter. `p. 33`, `pp.`, `ch.`, `sec.`, `fig.` become locators.
+- **BibTeX → CSL-JSON** is a small reader of its own (`src/common/markdx/citations/bibtex.ts`):
+  strings, `#`, months, braces, common accents, `and` author lists, particles. A WASM parser
+  would have added 8.5 MB.
+- **Deck.** Citations in a deck are drawn as the style writes them and the cited works are
+  added as References slides after the last slide (split so they fit). The file is not
+  changed. The References slides have no source marks, no "add text" button, and a click on
+  their thumbnail does not move the caret. While you type on a slide, the block shows the
+  raw `[@key]`.
+- **Commands (palette):** `Citation: Insert from Zotero` (opens the picker, inserts
+  `[@key]` at the caret) and `Citation: Check the reference library` (says which tier
+  worked and how many references, or what to fix and what was tried).
+- **Messages** appear in a status line (`role="status"`, bottom right, 15 s) and are
+  spoken as a live region.
+- **Fork URLs (Q4).** Help menu, crash-report issue link, both `package.json` `repository`
+  and `homepage` fields (which feed the updater's `app-update.yml`) now point at
+  `github.com/Koala-123/markD`. The Twitter and sponsor items were removed.
+
+### Phase 4 tested
+
+- Unit: 23 specs in `markdx-citations.spec.ts` (parsing and its exclusions, BibTeX and
+  CSL-JSON, citeproc output for APA, IEEE and Chicago, markup safety, and all three
+  tiers against a real local HTTP server and real temp files) plus 5 Muya lexer specs.
+  Full desktop suite 890 passed (60 files); full Muya suite 1449 passed (213 files).
+- e2e, 5 specs (`markdx-citations.spec.ts`): the deck shows `(Smith & Lee, 2020, p. 12)`
+  and a References slide; an unknown key stays as typed and is announced; the References
+  slide cannot be typed on; in Doc mode the chip renders and the picker inserts at the
+  caret; with the server gone the check says what to do. Run with 21 other e2e (mode switch,
+  type-on-slide, export-pdf): 21 of 21 pass, which includes the 4 `export-pdf` specs that
+  were stale at baseline (Q5, selector fixed).
+- **Not tested: a real Zotero.** None was running on the test machine. Every Zotero
+  answer in the tests is a stand-in server written from the documented URLs. The Better
+  BibTeX library URL and file extension in particular are written from memory of its docs
+  and are tried in three spellings for that reason. Run `Citation: Check the reference
+  library` with Zotero open: it prints the URLs it tried.
+- Not tested: screen-reader speech, Windows and Linux, a light theme.
+
+### Phase 4 not finished
+
+- Doc mode and the HTML/PDF/Word export show `[@key]` as written, not as the style
+  formats it, and no bibliography is added. Only decks are formatted.
+- Narrative citations (`@key` with no brackets) and a citation split over two lines are
+  not recognised.
+- `csl:` takes the three built-in ids, not a path to your own `.csl` file.
+- Only English locale. APA, IEEE and Chicago author-date only.
+- A style that uses footnotes (note styles) is drawn as in-text.
+- The library is loaded when a deck with citations is opened or edited and when the
+  check command runs; there is no watcher and no automatic refresh when Zotero changes.
+  Reload by running the check command.
+- Pandoc `suffix` text that is not a recognised locator is passed through as text.
+- The CSL style and locale files are CC BY-SA 3.0 data (owner agreed, 2026-12-22); see
+  `src/renderer/src/markdx/citations/csl/NOTICE.md`. citeproc-js is `CPAL-1.0 OR
+  AGPL-1.0`; markDX elects CPAL-1.0 (owner agreed). The CPAL attribution notice has not
+  yet been added to the About dialog: **owner to check what CPAL requires for a desktop
+  app before a public release.**
+- `MARKDX_ZOTERO_BASE` (loopback only) exists so tests can stand in for Zotero.
+
 ## Next
 
-Phase 4 (Zotero), then Phase 5 (brand, UI, marketing).
+Phase 5 (brand, UI, marketing, NAME_CHECK.md). Before it, the owner should run
+`Citation: Check the reference library` against a real Zotero (see Phase 4 tested).
 
 ## Decisions
 
@@ -283,6 +364,10 @@ Phase 4 (Zotero), then Phase 5 (brand, UI, marketing).
 | D24 | "Notebook" means a note-taking notebook of sections and pages, stored as a folder of Markdown files. The runnable-cell notebook (Pyodide, Jupyter, .ipynb) was removed. | Owner, 2026-12-22. Files stay readable anywhere; no database; no lock-in. The MPL-2.0 allowance for Pyodide was removed again with it (OFL-1.1 for fonts stays). |
 | D25 | A file inside a notebook folder opens in Notebook mode; changing mode by hand still wins. | A page opened from the list must keep the notebook around it, and "mode" is per tab. |
 | D26 | Pages are renamed on disk first, then open tabs are repointed with the editor store's `RENAME_IF_NEEDED`. | It is the same path MarkText's sidebar rename takes, so history, text and later saves follow the file. |
+| D27 | A document that names `bibliography:` reads only those files; with none named, live Zotero is used. | Pandoc behaviour: output must not depend on what the library holds today. |
+| D28 | citeproc-js is used under CPAL-1.0 and the CSL styles are bundled unmodified under CC BY-SA 3.0 (owner, 2026-12-22). | The brief names citeproc-js; neither licence was on the allowed list. |
+| D29 | BibTeX is read by a small parser in the repo, not a library. | The maintained parser is WASM at 8.5 MB. |
+| D30 | Q3: the real `appId` is decided at release. Q4: links and updater point at the fork. Q5: the stale `export-pdf` selector was fixed. | Owner, 2026-12-22. |
 
 ## Open questions for the owner
 

@@ -133,10 +133,25 @@ const parseNames = (raw: string): CslName[] =>
   raw.split(/\s+and\s+/i).filter((n) => n.trim()).map(parseName)
 
 const TYPES: Record<string, string> = {
-  article: 'article-journal', book: 'book', booklet: 'pamphlet', inbook: 'chapter', incollection: 'chapter',
-  inproceedings: 'paper-conference', conference: 'paper-conference', manual: 'book', mastersthesis: 'thesis',
-  phdthesis: 'thesis', thesis: 'thesis', proceedings: 'book', techreport: 'report', report: 'report',
-  unpublished: 'manuscript', online: 'webpage', electronic: 'webpage', www: 'webpage', misc: 'document'
+  article: 'article-journal',
+  book: 'book',
+  booklet: 'pamphlet',
+  inbook: 'chapter',
+  incollection: 'chapter',
+  inproceedings: 'paper-conference',
+  conference: 'paper-conference',
+  manual: 'book',
+  mastersthesis: 'thesis',
+  phdthesis: 'thesis',
+  thesis: 'thesis',
+  proceedings: 'book',
+  techreport: 'report',
+  report: 'report',
+  unpublished: 'manuscript',
+  online: 'webpage',
+  electronic: 'webpage',
+  www: 'webpage',
+  misc: 'document'
 }
 
 const parseIssued = (fields: Fields): CslItem['issued'] | undefined => {

@@ -143,12 +143,15 @@ import { deckThemeNames, renderDeck, setUserThemes, stripSourceMarks, type Rende
 import { readDirective, setDirective } from '@/markdx/deck/directives'
 import { buildSlideFrame, describeSlide } from '@/markdx/deck/frame'
 import { appendBlock, blockText, spliceBlock } from '@/markdx/deck/blockEdit'
+import { citeDeck } from '@/markdx/citations/deck'
+import { useCitationsStore } from '@/store/markdxCitations'
 import { caretSlideIndex, moveCaretToSlide } from '@/markdx/deck/caret'
 import { DECK_EXPORT_KINDS } from '@/commands/markdx'
 import type { DeckExportKind, DeckPayload } from '@shared/types/markdxDeck'
 
 const { t } = useI18n()
 const editorStore = useEditorStore()
+const citations = useCitationsStore()
 
 // Re-render shortly after typing stops. One render is ~16 ms for 40 slides,
 // but the frames are rebuilt after it, so a burst of keys is coalesced.
@@ -157,11 +160,36 @@ const RENDER_DELAY_MS = 60
 // The text `rendered` was made from: a slide's line numbers only mean
 // something against that text.
 let renderedMarkdown = editorStore.currentFile?.markdown ?? ''
-const rendered = shallowRef<RenderedDeck>(renderDeck(renderedMarkdown))
+// What was last said about the citations in this document, so an unchanged
+// problem is not announced again on every keystroke.
+let citationNote = ''
+// Citations become their in-text form and the References slides follow the
+// last slide. `markdown` stays the file's own text: block edits use its lines.
+const draw = (markdown: string): RenderedDeck => {
+  const cited = citeDeck(markdown, citations.items, t('markdx.deck.references'))
+  const notes: Array<{ key: string; params?: Record<string, string> }> = []
+  if (citations.items.length && cited.missing.length) {
+    notes.push({ key: 'markdx.citations.missing', params: { keys: cited.missing.join(', ') } })
+  }
+  if (cited.unknownStyle) notes.push({ key: 'markdx.citations.unknownStyle', params: { style: cited.unknownStyle } })
+  const note = JSON.stringify(notes)
+  if (note !== citationNote) {
+    citationNote = note
+    if (notes.length) citations.say({ ...notes[0], problem: true })
+  }
+  return renderDeck(cited.markdown, cited.generatedFromLine)
+}
+const rendered = shallowRef<RenderedDeck>(draw(renderedMarkdown))
 const renderNow = (markdown: string): void => {
   renderedMarkdown = markdown
-  rendered.value = renderDeck(markdown)
+  rendered.value = draw(markdown)
 }
+const loadCitations = (markdown: string): Promise<void> =>
+  citations.ensureLoaded(markdown, editorStore.currentFile?.pathname ?? '')
+watch(() => citations.version, () => {
+  if (!editing) renderNow(editorStore.currentFile?.markdown ?? '')
+})
+onMounted(() => loadCitations(editorStore.currentFile?.markdown ?? ''))
 let renderTimer: ReturnType<typeof setTimeout> | undefined
 watch(
   () => editorStore.currentFile?.markdown,
@@ -171,6 +199,7 @@ watch(
     if (editing) return
     clearTimeout(renderTimer)
     renderTimer = setTimeout(() => renderNow(markdown ?? ''), RENDER_DELAY_MS)
+    loadCitations(markdown ?? '')
   }
 )
 

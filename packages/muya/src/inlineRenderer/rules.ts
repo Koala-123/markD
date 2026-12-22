@@ -78,6 +78,10 @@ export const inlineExtensionRules = {
     superscript: /^(\^)((?:[^^\s]|(?<=\\)\1|(?<=\\) )+?)(?<!\\)\1(?!\1)/,
     subscript: /^(~)((?:[^~\s]|(?<=\\)\1|(?<=\\) )+?)(?<!\\)\1(?!\1)/,
     footnote_identifier: /^(\[\^)([^^[\]\s]+)(?<!\\)\]/,
+    // Pandoc citation `[@key]`, `[see @a, p. 3; -@b]`. Needs an `@key` at the
+    // start or after a space, `;` or `-` (so `[me@example.com]` is not one) and
+    // is not a link, reference link or definition when `(`, `[` or `:` follows.
+    citation: /^\[(?=(?:[^[\]\n]*[\s;-])?@[\p{L}\p{N}_])([^[\]\n]+)\](?![([:])/u,
 };
 
 export type InlineExtensionRules = typeof inlineExtensionRules;
@@ -109,6 +113,7 @@ const EXCLUDE_KEYS = [
     'superscript',
     'subscript',
     'footnote_identifier',
+    'citation',
 ] as const;
 
 type InlineRuleKeys = keyof InlineRules;

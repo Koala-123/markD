@@ -55,6 +55,7 @@ export type Token
         | DelToken
         | SuperSubScriptToken
         | FootnoteIdentifierToken
+        | CitationToken
         | ImageToken
         | LinkToken
         | ReferenceLinkToken
@@ -136,6 +137,12 @@ export type SuperSubScriptToken = IBaseToken & {
 
 export type FootnoteIdentifierToken = IBaseToken & {
     type: 'footnote_identifier';
+    marker: string;
+    content: string;
+};
+
+export type CitationToken = IBaseToken & {
+    type: 'citation';
     marker: string;
     content: string;
 };

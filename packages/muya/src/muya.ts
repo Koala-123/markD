@@ -1010,6 +1010,31 @@ export class Muya {
     }
 
     /**
+     * Insert `text` at the cursor of the active formattable block, replacing a
+     * selection, and leave the caret after it. Written through the `text` setter
+     * so it dispatches a JSON op like typing does. Returns false (nothing
+     * inserted) when there is no `Format` block with a cursor, e.g. in a code
+     * block, so the caller can tell the user instead of losing the text.
+     */
+    insertText(text: string): boolean {
+        const block = this.editor.activeContentBlock ?? this.editor.selection.anchorBlock;
+        if (!(block instanceof Format))
+            return false;
+
+        const cursor = block.getCursor();
+        if (cursor == null)
+            return false;
+
+        const { start, end } = cursor;
+        const current = block.text;
+        block.text = current.substring(0, start.offset) + text + current.substring(end.offset);
+        const caret = start.offset + text.length;
+        block.setCursor(caret, caret, true);
+
+        return true;
+    }
+
+    /**
      * Set the cursor programmatically. The desktop passes a cursor like
      * `{ anchor, focus, anchorPath, focusPath }` (and may use `{ start, end }`
      * / `block` / `path`). Resolves the target block(s) by path on the live tree

@@ -52,11 +52,30 @@ const notebookCommands: CommandDescriptor[] = NOTEBOOK_ACTIONS.map((action) => (
   }
 }))
 
-export const markdxCommands: CommandDescriptor[] = [...modeCommands, ...deckCommands, ...notebookCommands]
+// Citation commands load their store on use, for the same cycle reason.
+const CITATION_ACTIONS = ['pick', 'check'] as const
+const citationCommands: CommandDescriptor[] = CITATION_ACTIONS.map((action) => ({
+  id: `markdx.citation-${action}`,
+  execute: async() => {
+    const { useCitationsStore } = await import('@/store/markdxCitations')
+    const { useEditorStore } = await import('@/store/editor')
+    const citations = useCitationsStore()
+    if (action === 'pick') {
+      await citations.pick()
+      setTimeout(() => bus.emit('editor-focus'), 10)
+    } else {
+      const file = useEditorStore().currentFile
+      await citations.check(file?.markdown ?? '', file?.pathname ?? '')
+    }
+  }
+}))
+
+export const markdxCommands: CommandDescriptor[] = [...modeCommands, ...deckCommands, ...notebookCommands, ...citationCommands]
 
 /** Command id → locale key, merged into the palette's description lookup. */
 export const MARKDX_COMMAND_KEYS: Record<string, string> = Object.fromEntries([
   ...MODES.map((mode) => [modeCommandId(mode), `markdx.commands.mode.${mode}`]),
   ...deckActions.map(({ id, key }) => [id, `markdx.commands.deck.${key}`]),
-  ...NOTEBOOK_ACTIONS.map((action) => [`markdx.notebook-${action}`, `markdx.commands.notebook.${action}`])
+  ...NOTEBOOK_ACTIONS.map((action) => [`markdx.notebook-${action}`, `markdx.commands.notebook.${action}`]),
+  ...CITATION_ACTIONS.map((action) => [`markdx.citation-${action}`, `markdx.commands.citation.${action}`])
 ])

@@ -327,6 +327,29 @@ function tryFootnote(state: ILexState): boolean {
     return true;
 }
 
+function tryCitation(state: ILexState): boolean {
+    const citationTo = state.inlineRules.citation.exec(state.src);
+    if (!citationTo)
+        return false;
+
+    pushPending(state);
+    state.tokens.push({
+        type: 'citation',
+        raw: citationTo[0],
+        marker: '[',
+        range: {
+            start: state.pos,
+            end: state.pos + citationTo[0].length,
+        },
+        parent: state.tokens,
+        content: citationTo[1],
+    });
+    state.src = state.src.substring(citationTo[0].length);
+    state.pos = state.pos + citationTo[0].length;
+
+    return true;
+}
+
 function tryImage(state: ILexState): boolean {
     const imageTo = state.inlineRules.image.exec(state.src);
     correctUrl(imageTo);
@@ -810,6 +833,7 @@ const INLINE_HANDLERS: ReadonlyArray<(state: ILexState) => boolean> = [
     tryChunks,
     trySuperSubScript,
     tryFootnote,
+    tryCitation,
     tryImage,
     tryLink,
     tryReferenceLink,
@@ -959,6 +983,7 @@ export function tokensToPlainText(tokens: Token[]): string {
             case 'emoji':
             case 'super_sub_script':
             case 'footnote_identifier':
+            case 'citation':
                 result += token.content;
                 break;
 

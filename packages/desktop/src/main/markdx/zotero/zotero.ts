@@ -16,7 +16,10 @@ import type {
   ZoteroErrorCode
 } from '../../../shared/types/markdxZotero'
 
-export const ZOTERO_BASE = 'http://127.0.0.1:23119'
+// Zotero listens on this port. A test can point markDX at its own stand-in with
+// MARKDX_ZOTERO_BASE, but only on this machine's loopback address.
+const override = process.env.MARKDX_ZOTERO_BASE
+export const ZOTERO_BASE = override && /^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(override) ? override : 'http://127.0.0.1:23119'
 
 const PROBE_MS = 8_000
 // The picker stays open until the person has chosen; five minutes is "gone".
@@ -32,7 +35,7 @@ const HEADERS = { 'Zotero-Allowed-Request': '1', 'Zotero-API-Version': '3' }
 
 type Fetched = { ok: true; text: string } | { ok: false; code: ZoteroErrorCode }
 
-const get = async (url: string, timeoutMs: number): Promise<Fetched> => {
+const get = async(url: string, timeoutMs: number): Promise<Fetched> => {
   try {
     const response = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(timeoutMs) })
     if (response.status === 403) return { ok: false, code: 'disabled' }
@@ -48,7 +51,7 @@ const get = async (url: string, timeoutMs: number): Promise<Fetched> => {
 }
 
 /** Better BibTeX "Cite as you write": opens Zotero's picker and returns `[@key]`. */
-export const pickCitation = async (base: string = ZOTERO_BASE, timeoutMs: number = PICK_MS): Promise<PickResult> => {
+export const pickCitation = async(base: string = ZOTERO_BASE, timeoutMs: number = PICK_MS): Promise<PickResult> => {
   const answer = await get(`${base}/better-bibtex/cayw?format=pandoc&brackets=1`, timeoutMs)
   if (!answer.ok) return { status: 'error', code: answer.code }
   const text = answer.text.trim()
@@ -63,7 +66,7 @@ export const pickCitation = async (base: string = ZOTERO_BASE, timeoutMs: number
 // plausible ones are tried and the answer is judged by what it contains.
 const BBT_EXPORTS = ['bibtex', 'bib', 'json']
 
-const fromBetterBibtex = async (base: string, attempts: TierAttempt[]): Promise<CslItem[] | undefined> => {
+const fromBetterBibtex = async(base: string, attempts: TierAttempt[]): Promise<CslItem[] | undefined> => {
   for (const extension of BBT_EXPORTS) {
     const target = `${base}/better-bibtex/export/library?/1/library.${extension}`
     const answer = await get(target, PROBE_MS)
@@ -84,7 +87,7 @@ const fromBetterBibtex = async (base: string, attempts: TierAttempt[]): Promise<
   return undefined
 }
 
-const fromLocalApi = async (base: string, attempts: TierAttempt[]): Promise<CslItem[] | undefined> => {
+const fromLocalApi = async(base: string, attempts: TierAttempt[]): Promise<CslItem[] | undefined> => {
   const items: CslItem[] = []
   for (let start = 0; start < MAX_ITEMS; start += API_PAGE) {
     const target = `${base}/api/users/0/items?format=csljson&limit=${API_PAGE}&start=${start}`
@@ -107,7 +110,7 @@ const fromLocalApi = async (base: string, attempts: TierAttempt[]): Promise<CslI
   return items
 }
 
-const fromFiles = async (names: string[], docPath: string | undefined, attempts: TierAttempt[]): Promise<CslItem[] | undefined> => {
+const fromFiles = async(names: string[], docPath: string | undefined, attempts: TierAttempt[]): Promise<CslItem[] | undefined> => {
   const merged = new Map<string, CslItem>()
   let any = false
   for (const name of names.slice(0, MAX_FILES)) {
@@ -139,7 +142,7 @@ const fromFiles = async (names: string[], docPath: string | undefined, attempts:
  * would in Pandoc: the result must not depend on what Zotero holds today.
  * Otherwise the live Zotero library is used.
  */
-export const loadLibrary = async (request: LibraryRequest, base: string = ZOTERO_BASE): Promise<LibraryResult> => {
+export const loadLibrary = async(request: LibraryRequest, base: string = ZOTERO_BASE): Promise<LibraryResult> => {
   const attempts: TierAttempt[] = []
   if (request.bibliography?.length) {
     const items = await fromFiles(request.bibliography, request.docPath, attempts)
@@ -152,5 +155,8 @@ export const loadLibrary = async (request: LibraryRequest, base: string = ZOTERO
   // 403 from Better BibTeX means Zotero is up with the local API off; asking its API next would only repeat it.
   const zotero = await fromLocalApi(base, attempts)
   if (zotero) return { status: 'ok', source: 'zotero', items: zotero, attempts }
-  return { status: 'error', code: attempts.find((a) => a.outcome === 'disabled') ? 'disabled' : 'no-library', attempts }
+  const code: ZoteroErrorCode = attempts.some((a) => a.outcome === 'disabled')
+    ? 'disabled'
+    : attempts.every((a) => a.outcome === 'unavailable') ? 'unavailable' : 'no-library'
+  return { status: 'error', code, attempts }
 }

@@ -1123,6 +1123,15 @@ const handleCopyPaste = (type: unknown) => {
   }
 }
 
+// Text from outside the editor, a Zotero citation, goes in at the caret. The
+// caller is told whether it went in, so it can say so rather than lose the text.
+const insertTextAtCaret = (request: unknown): void => {
+  const { text, done } = request as { text: unknown; done?: (inserted: boolean) => void }
+  const inserted =
+    typeof text === 'string' && !sourceCode.value && !!editor.value && editor.value.insertText(text) === true
+  done?.(inserted)
+}
+
 const insertImage = (src: unknown) => {
   if (!sourceCode.value) {
     editor.value && editor.value.insertImage({ src })
@@ -1876,6 +1885,7 @@ onMounted(() => {
   bus.on('replaceValue', handReplace)
   bus.on('find-action', handleFindAction)
   bus.on('insert-image', insertImage)
+  bus.on('markdx:insert-text', insertTextAtCaret)
   bus.on('markdx:replace-markdown', replaceMarkdownAsOneUndoStep)
   bus.on('image-uploaded', handleUploadedImage)
   bus.on('file-changed', handleFileChange)
@@ -2031,6 +2041,7 @@ onBeforeUnmount(() => {
   bus.off('replaceValue', handReplace)
   bus.off('find-action', handleFindAction)
   bus.off('insert-image', insertImage)
+  bus.off('markdx:insert-text', insertTextAtCaret)
   bus.off('markdx:replace-markdown', replaceMarkdownAsOneUndoStep)
   bus.off('image-uploaded', handleUploadedImage)
   bus.off('file-changed', handleFileChange)

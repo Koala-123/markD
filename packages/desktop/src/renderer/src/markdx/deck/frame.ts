@@ -21,7 +21,7 @@ export interface EditLabels {
 // reports every change until focus leaves or Escape is pressed.
 export const EDIT_SCRIPT = `(() => {
   const L = document.querySelector('.marpit').dataset
-  const emptySlide = document.querySelector('[data-src]') ? null : document.querySelector('section')
+  const emptySlide = document.querySelector('[data-src],[data-generated]') ? null : document.querySelector('section')
   const send = (message) => parent.postMessage(message, '*')
   const range = (el) => el.dataset.src.split(',').map(Number)
   let active = null
@@ -109,7 +109,7 @@ export const EDIT_SCRIPT = `(() => {
 })()`
 
 /** `sha256-` + base64 of EDIT_SCRIPT, as CSP wants it. */
-export const EDIT_SCRIPT_SHA256 = 'sha256-EPZoYaYqk2aEEqz9nFwfEzWkNeyWmOvZW9p1vr3Q730='
+export const EDIT_SCRIPT_SHA256 = 'sha256-nIRlEY7KDUilooMbnxVXEncWhko5vNoGIIanTVtnmDM='
 
 /**
  * The document one slide is shown in. A thumbnail runs inside `<iframe

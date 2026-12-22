@@ -102,8 +102,12 @@ export const setUserThemes = (files: Array<{ file: string; css: string }>): Them
   return problems
 }
 
-/** Renders Markdown as slides. Pure and synchronous; ~16 ms for 40 slides. */
-export const renderDeck = (markdown: string): RenderedDeck => {
+/**
+ * Renders Markdown as slides. Pure and synchronous; ~16 ms for 40 slides.
+ * Slides that start at `generatedFromLine` or later were added by the app (the
+ * References), so they carry no source marks and cannot be typed on.
+ */
+export const renderDeck = (markdown: string, generatedFromLine?: number): RenderedDeck => {
   const marp = (sharedMarp ??= createMarp())
   const { html, css, comments } = marp.render(markdown, { htmlAsArray: true })
   // markdown-it ships no types here; only these two token fields are read.
@@ -112,7 +116,15 @@ export const renderDeck = (markdown: string): RenderedDeck => {
     .filter((token) => token.type === 'marpit_slide_open')
     .map((token) => token.map?.[0] ?? 0)
   const fonts = /@import[^;]*fonts\.bunny\.net/.test(css) ? GAIA_FONT_CSS : ''
-  return { slides: html, css: stripRemoteImports(css), fonts, notes: comments, slideStartLines }
+  const slides =
+    generatedFromLine === undefined
+      ? html
+      : html.map((slide, index) =>
+        slideStartLines[index] >= generatedFromLine
+          ? slide.replace(/ data-src="\d+,\d+"/g, '').replace('<section', '<section data-generated="references"')
+          : slide
+      )
+  return { slides, css: stripRemoteImports(css), fonts, notes: comments, slideStartLines }
 }
 
 /** Removes the source marks, for output that leaves the editor (export, presenter). */

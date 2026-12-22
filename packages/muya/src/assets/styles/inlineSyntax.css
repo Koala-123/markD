@@ -592,6 +592,17 @@ blockquote .mu-hide.mu-math > .mu-math-render {
     font-weight: 600;
 }
 
+/* inline citation — `[@key]` as an accent-coloured chip. The brackets are marker
+   spans: hidden until the caret is inside, like a footnote's. */
+.mu-inline-citation {
+    padding: 0 0.25em;
+
+    color: var(--theme-color, var(--editor-color));
+
+    background: var(--code-block-bg-color);
+    border-radius: 3px;
+}
+
 /* inline footnote identifier — `[^id]` rendered as a small superscript pill.
    Marker spans (`[^` / `]`) inherit `.mu-hide` from the syntax renderer when
    the cursor isn't on this token, so the user sees just the identifier text

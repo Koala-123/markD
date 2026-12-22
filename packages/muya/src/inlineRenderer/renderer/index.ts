@@ -12,6 +12,7 @@ import autoLink from './autoLink';
 import autoLinkExtension from './autoLinkExtension';
 import backlash from './backlash';
 import backlashInToken from './backlashInToken';
+import citation from './citation';
 import codeFence from './codeFence';
 import del from './del';
 import delEmStrongFac from './delEmStrongFactory';
@@ -72,6 +73,7 @@ const inlineSyntaxRenderer = {
     referenceImage,
     superSubScript,
     footnoteIdentifier,
+    citation,
 };
 
 type InlineSyntaxRender = typeof inlineSyntaxRenderer;
