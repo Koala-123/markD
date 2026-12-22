@@ -7,7 +7,7 @@
     <format-toolbar v-show="!sourceCode" />
     <div
       class="container"
-      :class="{ 'with-deck': viewMode === 'deck' }"
+      :class="{ 'with-deck': viewMode === 'deck' || viewMode === 'notebook' }"
     >
       <editor
         :markdown="markdown"
@@ -22,6 +22,7 @@
         :text-direction="textDirection"
       />
       <deck-pane v-if="viewMode === 'deck'" />
+      <notebook-pane v-if="viewMode === 'notebook'" />
     </div>
     <tab-notifications />
   </div>
@@ -36,6 +37,7 @@ import SourceCode from './sourceCode.vue'
 import TabNotifications from './notifications.vue'
 import FormatToolbar from '../formatToolbar/index.vue'
 import DeckPane from '../deckPane/index.vue'
+import NotebookPane from '../notebookPane/index.vue'
 import { useModeStore } from '@/store/markdxMode'
 
 defineProps<{

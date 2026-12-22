@@ -35,10 +35,21 @@ const deckCommands: CommandDescriptor[] = deckActions.map(({ id, event, arg }) =
   }
 }))
 
-export const markdxCommands: CommandDescriptor[] = [...modeCommands, ...deckCommands]
+// Notebook actions are answered by the notebook pane, which only exists in
+// Notebook mode.
+const NOTEBOOK_ACTIONS = ['run-all', 'interrupt', 'restart', 'clear', 'trust', 'untrust'] as const
+const notebookCommands: CommandDescriptor[] = NOTEBOOK_ACTIONS.map((action) => ({
+  id: `markdx.notebook-${action}`,
+  execute: async() => {
+    bus.emit(`markdx:notebook-${action}`)
+  }
+}))
+
+export const markdxCommands: CommandDescriptor[] = [...modeCommands, ...deckCommands, ...notebookCommands]
 
 /** Command id → locale key, merged into the palette's description lookup. */
 export const MARKDX_COMMAND_KEYS: Record<string, string> = Object.fromEntries([
   ...MODES.map((mode) => [modeCommandId(mode), `markdx.commands.mode.${mode}`]),
-  ...deckActions.map(({ id, key }) => [id, `markdx.commands.deck.${key}`])
+  ...deckActions.map(({ id, key }) => [id, `markdx.commands.deck.${key}`]),
+  ...NOTEBOOK_ACTIONS.map((action) => [`markdx.notebook-${action}`, `markdx.commands.notebook.${action}`])
 ])

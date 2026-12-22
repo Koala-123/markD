@@ -1001,6 +1001,14 @@
         "deck": "Mode: Deck",
         "notebook": "Mode: Notebook"
       },
+      "notebook": {
+        "run-all": "Notebook: Run all cells",
+        "interrupt": "Notebook: Interrupt",
+        "restart": "Notebook: Restart the runtime",
+        "clear": "Notebook: Clear outputs",
+        "trust": "Notebook: Trust this document and run",
+        "untrust": "Notebook: Stop trusting this document"
+      },
       "deck": {
         "present": "Deck: Open presenter view",
         "themes": {
@@ -1014,6 +1022,44 @@
           "pptx": "Deck: Export as PowerPoint (slides as pictures)"
         }
       }
+    },
+    "notebook": {
+      "label": "Notebook",
+      "trustLabel": "Trust this document",
+      "untrusted": "This document is not trusted, so its code will not run. Outputs saved with it are only shown.",
+      "trustAndRun": "Trust and run",
+      "toolbar": "Notebook actions",
+      "runAll": "Run all",
+      "interrupt": "Interrupt",
+      "restart": "Restart",
+      "clear": "Clear outputs",
+      "untrust": "Stop trusting",
+      "noCells": "No runnable cells. Mark a code block like ```js {run}.",
+      "cellLabel": "Cell {number}, {language}",
+      "cellTitle": "Cell {number}",
+      "untagged": "no language",
+      "runCell": "Run cell {number}",
+      "run": "Run",
+      "outputLabel": "Output of cell {number}",
+      "running": "Running",
+      "outdated": "Outdated: the code changed",
+      "ranAt": "Ran at {time}",
+      "notRun": "Not run",
+      "cellDone": "Cell {number} finished",
+      "cellFailed": "Cell {number} failed",
+      "notTrusted": "This document is not trusted, so nothing was run.",
+      "interruptedMessage": "Stopped. The runtime was reset, so variables from earlier cells are gone.",
+      "restarted": "Runtime reset. Variables from earlier cells are gone.",
+      "cleared": "Outputs cleared",
+      "saveFailed": "The outputs could not be saved: {message}",
+      "stdout": "Printed:",
+      "stderr": "Error output:",
+      "errorLabel": "Error",
+      "traceback": "Details",
+      "htmlOutput": "HTML output of cell {number}",
+      "imageOutput": "Image output of cell {number}",
+      "cannotDraw": "This chart could not be drawn.",
+      "unknownOutput": "An output of type {type} is not shown."
     },
     "deck": {
       "label": "Slides",

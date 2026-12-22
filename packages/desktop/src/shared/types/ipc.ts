@@ -53,6 +53,10 @@ export interface IpcInvokeChannels {
   'mt::markdx-open-presenter': { args: [deck: DeckPayload, startIndex: number]; ret: void }
   'mt::markdx-list-themes': { args: []; ret: UserThemes }
   'mt::markdx-open-themes-folder': { args: []; ret: string }
+  'mt::markdx-notebook-read': { args: [documentPath: string]; ret: string | null }
+  'mt::markdx-notebook-write': { args: [documentPath: string, text: string]; ret: void }
+  'mt::markdx-trust-get': { args: [documentPath: string]; ret: boolean }
+  'mt::markdx-trust-set': { args: [documentPath: string, trusted: boolean]; ret: void }
   'mt::fs::is-directory': { args: [path: string]; ret: boolean }
   'mt::fs::is-executable': { args: [path: string]; ret: boolean }
   'mt::fs::is-file': { args: [path: string]; ret: boolean }

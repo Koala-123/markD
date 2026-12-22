@@ -1,0 +1,66 @@
+import type { Runtime } from './runner'
+import type { CellOutput } from './outputs'
+import { MAX_TEXT } from './outputs'
+
+interface Message {
+  kind: 'output' | 'done'
+  id: number
+  output?: CellOutput
+  ok?: boolean
+}
+
+/** Runs JavaScript in a Web Worker, started on first use and thrown away on interrupt. */
+export const createJsRuntime = (): Runtime => {
+  let worker: Worker | undefined
+  let nextId = 1
+  let pending: { id: number; finish: (result: { ok: boolean }) => void } | undefined
+
+  const stop = (): void => {
+    worker?.terminate()
+    worker = undefined
+  }
+
+  return {
+    run(code, emit) {
+      worker ??= new Worker(new URL('./worker/js.worker.ts', import.meta.url), { type: 'module' })
+      const id = nextId++
+      const active = worker
+      return new Promise((resolve) => {
+        let size = 0
+        pending = { id, finish: resolve }
+        active.onmessage = (event: MessageEvent<Message>) => {
+          const message = event.data
+          if (message.id !== id) return
+          if (message.kind === 'output' && message.output) {
+            // A cell that prints forever must not fill the app's memory.
+            size += JSON.stringify(message.output).length
+            if (size <= MAX_TEXT * 4) emit(message.output)
+            else if (size - JSON.stringify(message.output).length <= MAX_TEXT * 4) {
+              emit({ type: 'stream', name: 'stderr', text: '\n[output truncated]\n' })
+            }
+          } else if (message.kind === 'done') {
+            pending = undefined
+            resolve({ ok: !!message.ok })
+          }
+        }
+        active.onerror = (event) => {
+          emit({ type: 'error', name: 'WorkerError', message: event.message || 'The worker failed.' })
+          pending = undefined
+          stop()
+          resolve({ ok: false })
+        }
+        active.postMessage({ id, code })
+      })
+    },
+    interrupt() {
+      if (!pending) return
+      // A running script cannot be stopped from outside; the worker is dropped
+      // and the next run starts a fresh one.
+      stop()
+      pending.finish({ ok: false })
+      pending = undefined
+    },
+    restart: stop,
+    dispose: stop
+  }
+}
