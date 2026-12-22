@@ -4,6 +4,3 @@
 import { aliasMarkdxEnv } from './legacy'
 
 aliasMarkdxEnv()
-
-// The Python worker's runtime scheme must be declared before the app is ready.
-import './python/schemes'

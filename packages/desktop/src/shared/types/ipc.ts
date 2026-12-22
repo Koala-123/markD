@@ -33,8 +33,6 @@ import type {
 import type { BufferedState as BufferedStateType } from './bufferedState'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { DeckPayload, DeckExportKind, DeckExportResult, UserThemes } from './markdxDeck'
-import type { PythonPlan } from './markdxPython'
-import type { JupyterSpecs, KernelOutput } from './markdxJupyter'
 
 // =================================================================
 // Invoke channels (renderer → main, returns Promise<T>)
@@ -55,25 +53,6 @@ export interface IpcInvokeChannels {
   'mt::markdx-open-presenter': { args: [deck: DeckPayload, startIndex: number]; ret: void }
   'mt::markdx-list-themes': { args: []; ret: UserThemes }
   'mt::markdx-open-themes-folder': { args: []; ret: string }
-  'mt::markdx-notebook-read': { args: [documentPath: string]; ret: string | null }
-  'mt::markdx-notebook-write': { args: [documentPath: string, text: string]; ret: void }
-  'mt::markdx-ipynb-open': { args: []; ret: { status: 'ok'; path: string; text: string } | { status: 'canceled' } }
-  'mt::markdx-ipynb-write-import': { args: [source: string, markdown: string, sidecar: string]; ret: string }
-  'mt::markdx-ipynb-save': {
-    args: [suggestedName: string, text: string]
-    ret: { status: 'saved'; path: string } | { status: 'canceled' }
-  }
-  'mt::markdx-trust-get': { args: [documentPath: string]; ret: boolean }
-  'mt::markdx-jupyter-specs': { args: [documentPath: string]; ret: JupyterSpecs }
-  'mt::markdx-jupyter-run': {
-    args: [documentPath: string, kernel: string | null, language: string, code: string, runId: number]
-    ret: { ok: boolean }
-  }
-  'mt::markdx-jupyter-interrupt': { args: [documentPath: string]; ret: void }
-  'mt::markdx-jupyter-restart': { args: [documentPath: string]; ret: void }
-  'mt::markdx-python-plan': { args: []; ret: PythonPlan }
-  'mt::markdx-python-install': { args: []; ret: void }
-  'mt::markdx-trust-set': { args: [documentPath: string, trusted: boolean]; ret: void }
   'mt::fs::is-directory': { args: [path: string]; ret: boolean }
   'mt::fs::is-executable': { args: [path: string]; ret: boolean }
   'mt::fs::is-file': { args: [path: string]; ret: boolean }
@@ -241,7 +220,6 @@ export interface IpcSyncChannels {
 // =================================================================
 
 export interface IpcMainEventChannels {
-  'mt::markdx-jupyter-output': [runId: number, output: KernelOutput]
   'language-changed': [language: string]
   'mt::UPDATE_AVAILABLE': [info?: unknown]
   'mt::UPDATE_DOWNLOADED': [info?: unknown]

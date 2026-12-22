@@ -3,7 +3,6 @@
 import bus from '../bus'
 import { MODES } from '@/markdx/mode'
 import type { CommandDescriptor } from './index'
-import { importIpynb } from '@/markdx/notebook/importIpynb'
 
 const modeCommandId = (mode: string): string => `markdx.mode-${mode}`
 
@@ -36,27 +35,10 @@ const deckCommands: CommandDescriptor[] = deckActions.map(({ id, event, arg }) =
   }
 }))
 
-// Notebook actions are answered by the notebook pane, which only exists in
-// Notebook mode.
-const NOTEBOOK_ACTIONS = ['run-all', 'interrupt', 'restart', 'clear', 'trust', 'untrust', 'export-ipynb'] as const
-const notebookCommands: CommandDescriptor[] = NOTEBOOK_ACTIONS.map((action) => ({
-  id: `markdx.notebook-${action}`,
-  execute: async() => {
-    bus.emit(`markdx:notebook-${action}`)
-  }
-}))
-
-// Export needs the notebook's outputs, so the pane answers it; import starts
-// from a file on disk and works from any mode.
-const IMPORT_ID = 'markdx.notebook-import-ipynb'
-const importCommand: CommandDescriptor = { id: IMPORT_ID, execute: async() => importIpynb() }
-
-export const markdxCommands: CommandDescriptor[] = [...modeCommands, ...deckCommands, ...notebookCommands, importCommand]
+export const markdxCommands: CommandDescriptor[] = [...modeCommands, ...deckCommands]
 
 /** Command id → locale key, merged into the palette's description lookup. */
 export const MARKDX_COMMAND_KEYS: Record<string, string> = Object.fromEntries([
   ...MODES.map((mode) => [modeCommandId(mode), `markdx.commands.mode.${mode}`]),
-  ...deckActions.map(({ id, key }) => [id, `markdx.commands.deck.${key}`]),
-  ...NOTEBOOK_ACTIONS.map((action) => [`markdx.notebook-${action}`, `markdx.commands.notebook.${action}`]),
-  [IMPORT_ID, 'markdx.commands.notebook.import-ipynb']
+  ...deckActions.map(({ id, key }) => [id, `markdx.commands.deck.${key}`])
 ])
