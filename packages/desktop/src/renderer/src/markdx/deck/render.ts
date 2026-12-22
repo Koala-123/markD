@@ -15,6 +15,15 @@ export interface RenderedDeck {
   slideStartLines: number[]
 }
 
+// markdown-it ships no types here; only the fields that are read are named.
+interface MarkToken {
+  type: string
+  level: number
+  nesting: number
+  map: [number, number] | null
+  attrSet: (name: string, value: string) => void
+}
+
 // Raw HTML in a document is escaped, never rendered: a deck is content, and
 // code inside it only runs after the trust gate (Phase 3). `script: false`
 // leaves out Marp's browser polyfill, which would be a script in the frame.
@@ -22,6 +31,23 @@ const createMarp = (): Marp => {
   const marp = new Marp({ html: false, script: false })
   marp.themeSet.add(PAPER_THEME)
   marp.themeSet.add(INK_THEME)
+  // Marks each top-level block of a slide with the source lines it came from
+  // (`data-src="start,end"`, zero-based, end exclusive), so a click on the
+  // slide can find the Markdown to edit. Runs last, after Marpit has wrapped
+  // the slides, so the levels below are final.
+  marp.markdown.core.ruler.push('markdx_source', (state: { tokens: MarkToken[]; src: string }) => {
+    const lines = state.src.split('\n')
+    let blockLevel = -1
+    for (const token of state.tokens) {
+      if (token.type === 'marpit_slide_open') blockLevel = token.level + 1
+      else if (token.level === blockLevel && token.map && token.nesting !== -1 && token.type !== 'front_matter') {
+        // A list's range runs on over the blank lines after it.
+        let end = token.map[1]
+        while (end - 1 > token.map[0] && !lines[end - 1]?.trim()) end--
+        token.attrSet('data-src', `${token.map[0]},${end}`)
+      }
+    }
+  })
   return marp
 }
 
@@ -48,6 +74,9 @@ export const renderDeck = (markdown: string): RenderedDeck => {
     .map((token) => token.map?.[0] ?? 0)
   return { slides: html, css: stripRemoteImports(css), notes: comments, slideStartLines }
 }
+
+/** Removes the source marks, for output that leaves the editor (export, presenter). */
+export const stripSourceMarks = (html: string): string => html.replace(/ data-src="\d+,\d+"/g, '')
 
 /** Index of the slide that contains the zero-based editor line. */
 export const slideIndexAtLine = (slideStartLines: number[], line: number): number => {

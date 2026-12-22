@@ -84,9 +84,14 @@ comments and website lines about MarkText's history, each marked
 editor stays on the left and edits the slides' Markdown as before; on the right
 the exact slides, drawn by marp-core, update as you type. The caret picks the
 slide, a thumbnail moves the caret, and each `---` is a numbered slide boundary
-in the editor. **Not built: typing directly on the drawn slide.** That needs a
-mapping from slide DOM back to Markdown offsets and was judged a much larger
-design than the owner's brief priced; say if you want it.
+in the editor. **Typing directly on the drawn slide** (owner, 2026-12-22): click
+a block, or focus it and press Enter, and it turns into its own Markdown to edit
+in place; Escape or leaving the block draws it again. Each block carries
+`data-src="start,end"` (source lines, from a markdown-it core rule in
+`render.ts`), and `blockEdit.ts` splices the text back into the document. Edits
+reach the editor 300 ms after a pause, as one undo step per burst. Not built:
+clicking empty space to add a block (an empty slide cannot be typed on), and
+live thumbnails while a block is open.
 
 - Engine `markdx/deck/render.ts`: marp-core 4.4.0 pinned, raw HTML escaped, no
   script, remote `@import`s stripped (gaia and uncover import web fonts; markDX
@@ -133,7 +138,10 @@ design than the owner's brief priced; say if you want it.
 ### Phase 2 not finished
 
 - **User themes from a folder** (brief item): not built.
-- **Typing directly on the slide** (see above).
+- **Typing on the slide shows the block as raw Markdown**, not as styled text; a
+  slide with no blocks cannot be typed on; a click on another block while one is
+  open only closes the first; not run with a screen reader (roles and names are
+  tested, speech is not).
 - **Audience window** kept in step with the presenter: not built; the presenter's
   slide area can be taken full screen with F.
 - **Bundled fonts** for gaia and uncover (Lato, Roboto Mono, OFL): not done.
@@ -174,7 +182,7 @@ Phase 3 and 4 wait on Q1. Phase 5 (brand, UI, marketing) does not.
 | D15 | Migrated preferences are checked key by key against a scratch electron-store that uses the real schema; rejected keys are dropped. | Upstream's newer schema allows values this build rejects, and one rejected value makes electron-store throw at startup. Using the real loader as the judge needs no new dependency. |
 | D16 | The migration makes exactly one attempt (the marker is written before copying) and copies symlinks as real files. | A retry would run against a profile the app has since filled with defaults. A recreated symlink would leave both apps writing one file. |
 | D17 | `deb.packageName` and `rpm.packageName` are set to `markdx` in `electron-builder.yml`. | fpm names packages after `package.json` `name`, which stays `marktext`; a markDX package would otherwise replace an installed MarkText. |
-| D18 | Deck frames are `<iframe sandbox="">` with no flags and a meta CSP; no script and no `postMessage`. | The slide is only markup, so nothing in a document can run. The cost: thumbnails are buttons laid over frames, and updates replace `srcdoc`. |
+| D18 | Deck thumbnails are `<iframe sandbox="">` with no flags. The big slide is `sandbox="allow-scripts"` and runs one fixed script, admitted by SHA-256 in both the frame's CSP and the app's (`index.html`), because a `srcdoc` frame inherits the app CSP. | Typing on the slide needs code inside the frame, and the frame cannot be reached from outside. The script is fixed text that only uses `postMessage`; a deck cannot add markup (raw HTML is escaped), so it cannot add a script. A unit test fails if the script and the two hashes drift apart. |
 | D19 | Directive edits go through `muya.replaceContent` via a `markdx:replace-markdown` bus event (8 lines added to `editor.vue`). | The only existing path that records one undo step for a text change. |
 | D20 | One hidden window serves a whole export. | A window per slide made capture fail with `UnknownVizError` after a few exports in one session (seen in testing). |
 | D21 | PNG-decoding for the visual diff happens in the page (canvas), not with `nativeImage`. | `nativeImage` decoding took the app down on one slide. |

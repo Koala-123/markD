@@ -5,10 +5,12 @@
   >
     <div class="deck-canvas">
       <iframe
+        ref="canvasRef"
+        :key="canvasKey"
         class="deck-canvas-frame"
-        sandbox=""
+        sandbox="allow-scripts"
         :title="t('markdx.deck.slideOf', { current: currentIndex + 1, total: slides.length })"
-        :srcdoc="frameFor(currentIndex)"
+        :srcdoc="canvasFrame"
       />
     </div>
     <fieldset class="deck-inspector">
@@ -119,9 +121,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { useI18n } from 'vue-i18n'
 import { useEditorStore } from '@/store/editor'
 import bus from '@/bus'
-import { DECK_THEMES, renderDeck, type RenderedDeck } from '@/markdx/deck/render'
+import { DECK_THEMES, renderDeck, stripSourceMarks, type RenderedDeck } from '@/markdx/deck/render'
 import { readDirective, setDirective } from '@/markdx/deck/directives'
 import { buildSlideFrame, describeSlide } from '@/markdx/deck/frame'
+import { blockText, spliceBlock } from '@/markdx/deck/blockEdit'
 import { caretSlideIndex, moveCaretToSlide } from '@/markdx/deck/caret'
 import { DECK_EXPORT_KINDS } from '@/commands/markdx'
 import type { DeckExportKind, DeckPayload } from '@shared/types/markdxDeck'
@@ -133,15 +136,23 @@ const editorStore = useEditorStore()
 // but the frames are rebuilt after it, so a burst of keys is coalesced.
 const RENDER_DELAY_MS = 60
 
-const rendered = shallowRef<RenderedDeck>(renderDeck(editorStore.currentFile?.markdown ?? ''))
+// The text `rendered` was made from: a slide's line numbers only mean
+// something against that text.
+let renderedMarkdown = editorStore.currentFile?.markdown ?? ''
+const rendered = shallowRef<RenderedDeck>(renderDeck(renderedMarkdown))
+const renderNow = (markdown: string): void => {
+  renderedMarkdown = markdown
+  rendered.value = renderDeck(markdown)
+}
 let renderTimer: ReturnType<typeof setTimeout> | undefined
 watch(
   () => editorStore.currentFile?.markdown,
   (markdown) => {
+    // While a block is being typed on, the slide in front of the user stays
+    // as it is; it is drawn again when they leave the block.
+    if (editing) return
     clearTimeout(renderTimer)
-    renderTimer = setTimeout(() => {
-      rendered.value = renderDeck(markdown ?? '')
-    }, RENDER_DELAY_MS)
+    renderTimer = setTimeout(() => renderNow(markdown ?? ''), RENDER_DELAY_MS)
   }
 )
 
@@ -183,7 +194,7 @@ const changeDirective = (key: string, value: string | undefined): void => {
 const deckPayload = (): DeckPayload => ({
   title: (editorStore.currentFile?.filename ?? 'deck').replace(/\.(md|markdown|mdown|mkd|txt)$/i, ''),
   css: rendered.value.css,
-  slides: rendered.value.slides,
+  slides: rendered.value.slides.map(stripSourceMarks),
   titles: slides.value.map((slide) => slide.title),
   notes: rendered.value.notes.map((lines) => lines.join('\n\n')),
   baseDirectory: baseDirectory.value
@@ -198,7 +209,7 @@ const say = async (message: string): Promise<void> => {
 const exportAs = async (kind: DeckExportKind): Promise<void> => {
   // Render now, so an export never uses a preview that is 60 ms behind.
   clearTimeout(renderTimer)
-  rendered.value = renderDeck(currentMarkdown.value)
+  renderNow(currentMarkdown.value)
   const result = await window.electron.ipcRenderer.invoke('mt::markdx-export-deck', kind, deckPayload())
   if (result.status === 'saved') await say(t('markdx.deck.exported', { path: result.path }))
   else if (result.status === 'canceled') await say(t('markdx.deck.exportCanceled'))
@@ -207,7 +218,7 @@ const exportAs = async (kind: DeckExportKind): Promise<void> => {
 
 const present = async (): Promise<void> => {
   clearTimeout(renderTimer)
-  rendered.value = renderDeck(currentMarkdown.value)
+  renderNow(currentMarkdown.value)
   await window.electron.ipcRenderer.invoke('mt::markdx-open-presenter', deckPayload(), currentIndex.value)
 }
 
@@ -225,7 +236,77 @@ onBeforeUnmount(() => {
 
 const currentIndex = ref(0)
 const currentNotes = computed(() => (rendered.value.notes[currentIndex.value] ?? []).join(' '))
-const frameFor = (index: number): string => slides.value[index]?.frame ?? ''
+
+// The big slide is the one that can be typed on; thumbnails stay script-free.
+const canvasFrame = computed(() => {
+  const svg = rendered.value.slides[currentIndex.value]
+  return svg
+    ? buildSlideFrame(rendered.value, svg, baseDirectory.value, {
+      block: t('markdx.deck.editableBlock'),
+      editing: t('markdx.deck.editingBlock')
+    })
+    : ''
+})
+
+// Typing on the slide. The frame reports what it is doing; this pane owns the
+// Markdown. While a block is open, `markdown` is the whole document as the
+// edits have left it, so a keystroke never depends on the editor having caught up.
+const canvasRef = ref<HTMLIFrameElement | null>(null)
+// A new key makes a new frame, because a frame that shows a block's raw text
+// must be thrown away even if the Markdown ended up unchanged.
+const canvasKey = ref(0)
+const EDIT_FLUSH_MS = 300
+let editing: { start: number; end: number; markdown: string } | undefined
+let flushTimer: ReturnType<typeof setTimeout> | undefined
+let focusStartWhenReady: number | undefined
+
+const toCanvas = (message: object): void => canvasRef.value?.contentWindow?.postMessage(message, '*')
+const isLine = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0
+
+const flushEdit = (): void => {
+  clearTimeout(flushTimer)
+  if (editing) bus.emit('markdx:replace-markdown', editing.markdown)
+}
+
+const onCanvasMessage = (event: MessageEvent): void => {
+  if (!canvasRef.value || event.source !== canvasRef.value.contentWindow) return
+  const message = (event.data ?? {}) as { type?: unknown; start?: unknown; end?: unknown; text?: unknown; refocus?: unknown }
+  if (message.type === 'begin') {
+    if (editing || !isLine(message.start) || !isLine(message.end) || currentMarkdown.value !== renderedMarkdown) {
+      toCanvas({ type: 'refuse' })
+      return
+    }
+    editing = { start: message.start, end: message.end, markdown: renderedMarkdown }
+    toCanvas({ type: 'raw', text: blockText(renderedMarkdown, message.start, message.end) })
+    say(t('markdx.deck.editingStarted'))
+  } else if (message.type === 'ready') {
+    // The script is running (a frame's `load` event also fires for the empty
+    // page it starts as, so it cannot be used for this). A frame from another
+    // origin may not take focus by itself, so hand it over first.
+    if (focusStartWhenReady !== undefined) canvasRef.value?.focus()
+  } else if (message.type === 'focused') {
+    // Only now will the frame let one of its elements take focus.
+    if (focusStartWhenReady === undefined) return
+    toCanvas({ type: 'focus', start: focusStartWhenReady })
+    focusStartWhenReady = undefined
+  } else if (message.type === 'edit' && editing && typeof message.text === 'string') {
+    const next = spliceBlock(editing.markdown, editing.start, editing.end, message.text)
+    editing = { ...editing, ...next }
+    clearTimeout(flushTimer)
+    flushTimer = setTimeout(flushEdit, EDIT_FLUSH_MS)
+  } else if (message.type === 'end' && editing) {
+    flushEdit()
+    const { markdown, start } = editing
+    editing = undefined
+    if (message.refocus === true) focusStartWhenReady = start
+    canvasKey.value++
+    renderNow(markdown)
+    say(t('markdx.deck.editingDone'))
+  }
+}
+
+onMounted(() => window.addEventListener('message', onCanvasMessage))
+onBeforeUnmount(() => window.removeEventListener('message', onCanvasMessage))
 
 const announcement = ref('')
 const announce = async (index: number): Promise<void> => {
@@ -237,6 +318,8 @@ const announce = async (index: number): Promise<void> => {
 }
 
 const followCaret = (): void => {
+  // The editor's caret jumps when the document is replaced under a typing user.
+  if (editing) return
   const index = Math.min(caretSlideIndex(), Math.max(0, slides.value.length - 1))
   if (index === currentIndex.value) return
   currentIndex.value = index
@@ -245,6 +328,7 @@ onMounted(() => document.addEventListener('selectionchange', followCaret))
 onBeforeUnmount(() => {
   document.removeEventListener('selectionchange', followCaret)
   clearTimeout(renderTimer)
+  flushEdit()
 })
 
 // Announce when the slide changes, whether the caret or a click moved it.

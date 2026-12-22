@@ -53,7 +53,12 @@ test.describe('markDX deck preview', () => {
 
   test('draws the slide with the chosen theme, and never runs script in it', async() => {
     const canvas = page.locator('iframe.deck-canvas-frame')
-    await expect(canvas).toHaveAttribute('sandbox', '')
+    // The big slide may run one script, ours, by hash; thumbnails run none.
+    await expect(canvas).toHaveAttribute('sandbox', 'allow-scripts')
+    await expect(page.locator('.deck-thumb-frame').first()).toHaveAttribute('sandbox', '')
+    const canvasDoc = (await canvas.getAttribute('srcdoc')) ?? ''
+    expect(canvasDoc).toMatch(/script-src 'sha256-[A-Za-z0-9+/=]+'/)
+    expect(canvasDoc.match(/<script/g)).toHaveLength(1)
     await expect
       .poll(async() => (await canvas.getAttribute('srcdoc')) ?? '')
       .toContain('data-theme="paper"')

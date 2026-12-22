@@ -1017,6 +1017,10 @@
       "slideOf": "Slide {current} of {total}",
       "goTo": "Go to slide {number}: {title}",
       "untitled": "untitled",
+      "editableBlock": "editable block",
+      "editingBlock": "Editing as Markdown. Press Escape to finish.",
+      "editingStarted": "Editing as Markdown. Press Escape to finish.",
+      "editingDone": "Slide text updated",
       "notes": "Notes:",
       "inspector": {
         "label": "Deck settings",
