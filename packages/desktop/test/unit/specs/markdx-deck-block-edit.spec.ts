@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockText, spliceBlock } from '@/markdx/deck/blockEdit'
+import { appendBlock, blockText, spliceBlock } from '@/markdx/deck/blockEdit'
 import { renderDeck, stripSourceMarks } from '@/markdx/deck/render'
 
 const DECK = ['---', 'marp: true', '---', '', '# Hi', '', 'a *b*', 'c', '', '- x', '- y', '', '---', '', '> q', '', '```js', 'z', '```', ''].join('\n')
@@ -44,5 +44,23 @@ describe('slide blocks and their source lines', () => {
     const next = spliceBlock(DECK, 4, 5, '')
     expect(next.end).toBe(5)
     expect(next.markdown.split('\n').length).toBe(DECK.split('\n').length)
+  })
+
+  it('adds a paragraph to an empty slide with a blank line on each side', () => {
+    const doc = ['---', 'marp: true', '---', '', '# One', '', '---', '', '---', '', '# Three', ''].join('\n')
+    // The second slide is empty: it starts on line 6 and the next `---` is line 8.
+    const added = appendBlock(doc, 8)
+    expect(added.markdown.split('\n').slice(6, 12)).toEqual(['---', '', 'Text', '', '---', ''])
+    expect(blockText(added.markdown, added.start, added.end)).toBe('Text')
+    // The new line is a paragraph, not the text of a heading above `---`.
+    expect(renderDeck(added.markdown).slides[1]).toContain('<p data-src=')
+  })
+
+  it('adds to the last slide, and to a deck that has only front matter', () => {
+    const last = appendBlock(['---', 'marp: true', '---', '', '# One', '', '---', ''].join('\n'), 8)
+    expect(last.markdown).toBe(['---', 'marp: true', '---', '', '# One', '', '---', '', 'Text', ''].join('\n'))
+    const only = appendBlock('---\nmarp: true\n---\n', 4)
+    expect(only.markdown).toBe('---\nmarp: true\n---\n\nText\n')
+    expect(renderDeck(only.markdown).slides[0]).toContain('Text')
   })
 })

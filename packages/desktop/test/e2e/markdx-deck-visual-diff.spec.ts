@@ -15,9 +15,9 @@ test.skip(!process.env.MARKDX_MARP_CLI, 'set MARKDX_MARP_CLI to the marp binary 
 const THEMES = ['default', 'gaia', 'uncover', 'paper', 'ink']
 
 // Share of differing pixels allowed. Anti-aliasing alone gives well under 1%.
-// gaia and uncover ask for web fonts (Lato, Roboto Mono): Marp CLI downloads
-// them, markDX never makes that request, so their text differs by design until
-// the fonts are bundled.
+// gaia asks for web fonts (Lato, Roboto Mono). Marp CLI downloads them; markDX
+// now embeds the same fonts, so this allowance may be tightenable. It has not
+// been re-measured since (Marp CLI's browser would not start on the last run).
 const ALLOWED = (theme: string): number => (theme === 'gaia' || theme === 'uncover' ? 0.08 : 0.02)
 
 const BODY = [

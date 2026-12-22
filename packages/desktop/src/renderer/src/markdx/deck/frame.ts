@@ -8,6 +8,8 @@ export interface EditLabels {
   block: string
   /** Accessible name of a block while its Markdown is being edited. */
   editing: string
+  /** Accessible name of a slide that has no text yet. */
+  empty: string
 }
 
 // Runs inside the editable frame. It is fixed text, so its SHA-256 can be
@@ -19,6 +21,7 @@ export interface EditLabels {
 // reports every change until focus leaves or Escape is pressed.
 export const EDIT_SCRIPT = `(() => {
   const L = document.querySelector('.marpit').dataset
+  const emptySlide = document.querySelector('[data-src]') ? null : document.querySelector('section')
   const send = (message) => parent.postMessage(message, '*')
   const range = (el) => el.dataset.src.split(',').map(Number)
   let active = null
@@ -27,6 +30,11 @@ export const EDIT_SCRIPT = `(() => {
     el.setAttribute('aria-roledescription', L.blockLabel)
     el.setAttribute('aria-keyshortcuts', 'Enter')
   })
+  if (emptySlide) {
+    emptySlide.tabIndex = 0
+    emptySlide.setAttribute('role', 'button')
+    emptySlide.setAttribute('aria-label', L.emptyLabel)
+  }
   const begin = (el) => {
     if (active) return
     active = el
@@ -42,6 +50,7 @@ export const EDIT_SCRIPT = `(() => {
   addEventListener('click', (event) => {
     const el = event.target.closest && event.target.closest('[data-src]')
     if (el && el !== active) begin(el)
+    else if (emptySlide && !active) send({ type: 'add' })
   })
   addEventListener('keydown', (event) => {
     if (active) {
@@ -54,6 +63,9 @@ export const EDIT_SCRIPT = `(() => {
     } else if (event.key === 'Enter' && event.target.dataset && event.target.dataset.src) {
       event.preventDefault()
       begin(event.target)
+    } else if (event.key === 'Enter' && emptySlide && event.target === emptySlide) {
+      event.preventDefault()
+      send({ type: 'add' })
     }
   })
   addEventListener('focusout', () => finish(false))
@@ -72,7 +84,7 @@ export const EDIT_SCRIPT = `(() => {
       active.focus()
       const caret = document.createRange()
       caret.selectNodeContents(active)
-      caret.collapse(false)
+      if (!message.select) caret.collapse(false)
       const selection = getSelection()
       selection.removeAllRanges()
       selection.addRange(caret)
@@ -87,6 +99,7 @@ export const EDIT_SCRIPT = `(() => {
         if (!el) return
         el.focus()
         if (document.activeElement !== el && tries-- > 0) requestAnimationFrame(focusSoon)
+        else if (message.edit) begin(el)
       }
       focusSoon()
     }
@@ -96,7 +109,7 @@ export const EDIT_SCRIPT = `(() => {
 })()`
 
 /** `sha256-` + base64 of EDIT_SCRIPT, as CSP wants it. */
-export const EDIT_SCRIPT_SHA256 = 'sha256-P1iaO8CieaFsLCTcQzvBh8gbaGvfI+xZGFmLHV+HiXs='
+export const EDIT_SCRIPT_SHA256 = 'sha256-EPZoYaYqk2aEEqz9nFwfEzWkNeyWmOvZW9p1vr3Q730='
 
 /**
  * The document one slide is shown in. A thumbnail runs inside `<iframe
@@ -111,7 +124,7 @@ export const EDIT_SCRIPT_SHA256 = 'sha256-P1iaO8CieaFsLCTcQzvBh8gbaGvfI+xZGFmLHV
  * `baseDirectory` makes `![](pic.png)` resolve next to the Markdown file.
  */
 export const buildSlideFrame = (
-  deck: Pick<RenderedDeck, 'css'>,
+  deck: Pick<RenderedDeck, 'css'> & { fonts?: string },
   slideSvg: string,
   baseDirectory: string,
   edit?: EditLabels
@@ -127,8 +140,8 @@ export const buildSlideFrame = (
     '<!doctype html><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none';${scriptSource} style-src 'unsafe-inline'; img-src * data: file:; font-src data:">` +
     base +
-    `<style>html,body{margin:0;overflow:hidden;background:transparent}div.marpit>svg{display:block;width:100%;height:auto}${editStyle}${deck.css}</style>` +
-    `<div class="marpit"${edit ? ` data-block-label="${escapeAttribute(edit.block)}" data-editing-label="${escapeAttribute(edit.editing)}"` : ''}>${slideSvg}</div>` +
+    `<style>html,body{margin:0;overflow:hidden;background:transparent}div.marpit>svg{display:block;width:100%;height:auto}${editStyle}${deck.css}${edit ? (deck.fonts ?? '') : ''}</style>` +
+    `<div class="marpit"${edit ? ` data-block-label="${escapeAttribute(edit.block)}" data-editing-label="${escapeAttribute(edit.editing)}" data-empty-label="${escapeAttribute(edit.empty)}"` : ''}>${slideSvg}</div>` +
     (edit ? `<script>${EDIT_SCRIPT}</script>` : '')
   )
 }

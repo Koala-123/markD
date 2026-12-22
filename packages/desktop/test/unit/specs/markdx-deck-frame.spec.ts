@@ -20,7 +20,7 @@ describe('the editable slide frame', () => {
   })
 
   it('carries one script, by hash, and escapes the labels', () => {
-    const html = buildSlideFrame(css, '<svg></svg>', '', { block: 'a"><script>x</script>', editing: 'e' })
+    const html = buildSlideFrame(css, '<svg></svg>', '', { block: 'a"><script>x</script>', editing: 'e', empty: 'm' })
     expect(html.match(/<script/g)).toHaveLength(1)
     expect(html).toContain(`script-src '${EDIT_SCRIPT_SHA256}'`)
     expect(html).toContain('data-block-label="a&quot;>&lt;script>')

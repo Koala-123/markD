@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DECK_THEMES, renderDeck, slideIndexAtLine, stripRemoteImports } from '@/markdx/deck/render'
+import { DECK_THEMES, deckThemeNames, renderDeck, setUserThemes, slideIndexAtLine, stripRemoteImports } from '@/markdx/deck/render'
 
 const deck = (...slides: string[]): string => ['---', 'marp: true', '---', '', slides.join('\n\n---\n\n'), ''].join('\n')
 
@@ -71,5 +71,45 @@ describe('slideIndexAtLine', () => {
     expect(slideIndexAtLine(starts, 6)).toBe(1)
     expect(slideIndexAtLine(starts, 99)).toBe(2)
     expect(slideIndexAtLine([], 3)).toBe(0)
+  })
+})
+
+describe('gaia fonts', () => {
+  it('are embedded for gaia, with no request to a font server', () => {
+    const gaia = renderDeck(deck('# Hi').replace('marp: true', 'marp: true\ntheme: gaia'))
+    expect(gaia.css).not.toContain('http')
+    expect(gaia.fonts.match(/@font-face/g)).toHaveLength(4)
+    expect(gaia.fonts).toContain('data:font/woff2;base64,')
+    expect(renderDeck(deck('# Hi')).fonts).toBe('')
+  })
+})
+
+describe('user themes', () => {
+  const theme = (name: string): string => `/* @theme ${name} */\n@import 'default';\nsection{color:#c00}`
+
+  it('are usable by name, and reported when they cannot be', () => {
+    const problems = setUserThemes([
+      { file: 'mine.css', css: theme('mine') },
+      { file: 'nameless.css', css: 'section{color:red}' },
+      { file: 'gaia.css', css: theme('gaia') }
+    ])
+    expect(deckThemeNames()).toEqual([...DECK_THEMES, 'mine'])
+    expect(problems.map((problem) => problem.file).sort()).toEqual(['gaia.css', 'nameless.css'])
+    const mine = renderDeck(deck('# Hi').replace('marp: true', 'marp: true\ntheme: mine'))
+    expect(mine.slides[0]).toContain('data-theme="mine"')
+    expect(mine.css).toContain('#c00')
+    // The built-in gaia was not replaced by the file that tried to.
+    expect(renderDeck(deck('# Hi').replace('marp: true', 'marp: true\ntheme: gaia')).fonts).not.toBe('')
+  })
+
+  it('go away when the folder is empty', () => {
+    expect(setUserThemes([])).toEqual([])
+    expect(deckThemeNames()).toEqual([...DECK_THEMES])
+  })
+
+  it('cannot reach the network through @import', () => {
+    setUserThemes([{ file: 'net.css', css: '/* @theme net */\n@import "https://example.com/x.css";\nsection{color:red}' }])
+    expect(renderDeck(deck('# Hi').replace('marp: true', 'marp: true\ntheme: net')).css).not.toContain('example.com')
+    setUserThemes([])
   })
 })

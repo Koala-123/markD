@@ -94,12 +94,29 @@ clicking empty space to add a block (an empty slide cannot be typed on), and
 live thumbnails while a block is open.
 
 - Engine `markdx/deck/render.ts`: marp-core 4.4.0 pinned, raw HTML escaped, no
-  script, remote `@import`s stripped (gaia and uncover import web fonts; markDX
-  makes no request just from opening a deck).
+  script, remote `@import`s stripped (gaia imports web fonts; markDX makes no
+  request just from opening a deck, and embeds those fonts instead, see below).
 - Preview `components/deckPane`: current slide, filmstrip, notes, each slide in an
-  `<iframe sandbox="">` (no flags: no script, opaque origin) with its own CSP.
+  `<iframe>` with its own CSP: thumbnails have `sandbox=""` (no script, opaque
+  origin); the big slide is the one that can be typed on (see D18).
 - Themes: default, gaia, uncover from marp-core; **Paper** and **Ink** are
   original markDX themes (`markdx/deck/themes.ts`, system fonts only).
+- **Your own themes** (owner, 2026-12-22): `.css` files in
+  `<app data>/markdx-themes/` (command "Deck: Open my themes folder" creates and
+  shows it). Each needs `/* @theme name */`. They are read when the pane opens
+  and on "Reload themes", not watched; a file that cannot be used (no name, a
+  built-in's name, over 256 KB) is listed in the pane and announced. Remote
+  `@import`s in them are stripped like the built-ins'.
+- **gaia fonts**: Lato 400/900 and Roboto Mono 400/700, latin subset, from
+  `@fontsource/*` (SIL OFL 1.1, allowed by the owner, D22), embedded as data URIs
+  by `markdx/deck/fonts.ts`. Used by the big slide and all exports; thumbnails
+  use the system fallback (embedding them 40 times would cost megabytes).
+- **Typing on an empty slide**: click it (or focus it and press Enter) and a
+  `Text` paragraph is added, selected, ready to be typed over.
+- **Audience window**: the presenter's "Open audience window" button opens a
+  second window with just the slide, kept in step by the presenter page's own
+  script (D23). F toggles its full screen; arrow keys, Page Up/Down, Home, End
+  in it move the presenter. Closing the presenter closes it.
 - Directive inspector: theme, size (16:9, 4:3), page numbers. Edits front matter
   through `replaceContent`, so each change is one undo step (e2e checks undo).
 - Presenter window: current slide, next slide, notes, timer, keys, full screen.
@@ -130,21 +147,27 @@ live thumbnails while a block is open.
   | paper | 0.322% | 0.088% | 0.173% |
   | ink | 1.224% | 0.547% | 0.290% |
 
-  The test allows 2% (8% for gaia and uncover, whose web fonts the CLI downloads
-  and markDX does not). gaia's 2.02% on slide 1 is that font difference, not a
-  rendering bug, but it is an inference: it was not re-measured with the font
-  bundled. ink's 1.2% was not investigated.
+  The test allows 2% (8% for gaia and uncover). These numbers were measured
+  **before** the gaia fonts were bundled. gaia's 2.02% on slide 1 is probably the
+  font difference, but that is an inference: Marp CLI's browser would not start
+  when this was tried again, so it was not re-measured. ink's 1.2% was not
+  investigated. (An earlier note said uncover also imports web fonts; it does
+  not, it uses system fonts.)
 
 ### Phase 2 not finished
 
-- **User themes from a folder** (brief item): not built.
+- **User themes** are not watched (reload on demand), have no preview of what
+  a theme looks like before choosing it, and one fixed folder; no setting to
+  point elsewhere.
 - **Typing on the slide shows the block as raw Markdown**, not as styled text; a
-  slide with no blocks cannot be typed on; a click on another block while one is
-  open only closes the first; not run with a screen reader (roles and names are
+  click on another block while one is open only closes the first; thumbnails
+  and titles update when the block is left; not run with a screen reader (roles and names are
   tested, speech is not).
-- **Audience window** kept in step with the presenter: not built; the presenter's
-  slide area can be taken full screen with F.
-- **Bundled fonts** for gaia and uncover (Lato, Roboto Mono, OFL): not done.
+- **Audience window**: tested with two windows on one display only, not on a
+  second monitor; it shows the slide only (no timer, no notes by design); keys
+  pressed in it reach the presenter through the main process (tested with an
+  injected key, not a physical one). The gaia fonts cover latin text only.
+- gaia's Marp CLI comparison needs a re-run (see above).
 - Exported PPTX was opened with python-pptx and unzip, **not with PowerPoint,
   Keynote or LibreOffice**. Slides are pictures; text is not editable there.
 - HTML export is a scrolling page, no slide-by-slide keyboard navigation.
@@ -186,6 +209,8 @@ Phase 3 and 4 wait on Q1. Phase 5 (brand, UI, marketing) does not.
 | D19 | Directive edits go through `muya.replaceContent` via a `markdx:replace-markdown` bus event (8 lines added to `editor.vue`). | The only existing path that records one undo step for a text change. |
 | D20 | One hidden window serves a whole export. | A window per slide made capture fail with `UnknownVizError` after a few exports in one session (seen in testing). |
 | D21 | PNG-decoding for the visual diff happens in the page (canvas), not with `nativeImage`. | `nativeImage` decoding took the app down on one slide. |
+| D22 | SIL OFL 1.1 is an allowed licence, for bundled fonts (owner, 2026-12-22). | gaia's Lato and Roboto Mono are OFL. It lets an app embed fonts; the licence check's list and `THIRD-PARTY-LICENSES.txt` were updated. |
+| D23 | The audience window is opened by the presenter page (`window.open` by name) and filled by that page's script; the main process only allows that one window and forwards its keys with fixed strings. | A preload for the presenter would mean a second preload entry in the build config. The cost: the two windows only work together while the presenter page is alive, which is the only time they are wanted. |
 
 ## Open questions for the owner
 

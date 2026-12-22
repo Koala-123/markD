@@ -32,7 +32,7 @@ import type {
 } from './files'
 import type { BufferedState as BufferedStateType } from './bufferedState'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
-import type { DeckPayload, DeckExportKind, DeckExportResult } from './markdxDeck'
+import type { DeckPayload, DeckExportKind, DeckExportResult, UserThemes } from './markdxDeck'
 
 // =================================================================
 // Invoke channels (renderer → main, returns Promise<T>)
@@ -51,6 +51,8 @@ export interface IpcInvokeChannels {
   'mt::fs::ensure-dir': { args: [path: string]; ret: void }
   'mt::markdx-export-deck': { args: [kind: DeckExportKind, deck: DeckPayload]; ret: DeckExportResult }
   'mt::markdx-open-presenter': { args: [deck: DeckPayload, startIndex: number]; ret: void }
+  'mt::markdx-list-themes': { args: []; ret: UserThemes }
+  'mt::markdx-open-themes-folder': { args: []; ret: string }
   'mt::fs::is-directory': { args: [path: string]; ret: boolean }
   'mt::fs::is-executable': { args: [path: string]; ret: boolean }
   'mt::fs::is-file': { args: [path: string]; ret: boolean }

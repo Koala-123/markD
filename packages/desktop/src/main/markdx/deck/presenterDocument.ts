@@ -30,6 +30,48 @@ const show = () => {
   const title = deck.titles[index]
   $('status').textContent = ''
   setTimeout(() => { $('status').textContent = 'Slide ' + (index + 1) + ' of ' + deck.slides.length + (title ? ': ' + title : '') }, 20)
+  syncAudience()
+}
+let audience = null
+const audienceOpen = () => !!audience && !audience.closed
+const announce = (text) => {
+  $('status').textContent = ''
+  setTimeout(() => { $('status').textContent = text }, 20)
+}
+const syncAudience = () => {
+  if (!audienceOpen()) return
+  const d = audience.document
+  const stage = d.getElementById('a-stage')
+  if (!stage) return
+  stage.innerHTML = slideHtml(index)
+  const title = deck.titles[index]
+  d.getElementById('a-status').textContent = 'Slide ' + (index + 1) + ' of ' + deck.slides.length + (title ? ': ' + title : '')
+}
+// The audience window is a plain page this script fills in: it has no script
+// of its own, and it is the same slides the presenter shows.
+const openAudience = () => {
+  if (audienceOpen()) { audience.focus(); return }
+  audience = window.open('', 'markdx-audience')
+  if (!audience) { announce('The audience window could not be opened.'); return }
+  const d = audience.document
+  d.documentElement.lang = 'en'
+  d.title = deck.title + ' \u2014 audience'
+  const css = d.createElement('style')
+  css.textContent = $('deck-css').textContent + 'html,body{margin:0;height:100%;background:#000}#a-stage{width:100vw;height:100vh}#a-stage>svg{display:block;width:100%;height:100%}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}'
+  d.head.appendChild(css)
+  const heading = d.createElement('h1')
+  heading.className = 'sr-only'
+  heading.textContent = deck.title
+  const status = d.createElement('div')
+  status.id = 'a-status'
+  status.className = 'sr-only'
+  status.setAttribute('role', 'status')
+  const stage = d.createElement('div')
+  stage.id = 'a-stage'
+  stage.className = 'marpit'
+  d.body.append(heading, status, stage)
+  syncAudience()
+  announce('Audience window opened. Press F in it for full screen.')
 }
 const go = (to) => { const clamped = Math.min(Math.max(to, 0), deck.slides.length - 1); if (clamped !== index) { index = clamped; show() } }
 const elapsed = () => Math.floor(((pausedAt || Date.now()) - startedAt) / 1000)
@@ -44,6 +86,7 @@ $('pause').addEventListener('click', () => {
   tick()
 })
 $('reset').addEventListener('click', () => { startedAt = Date.now(); if (pausedAt) pausedAt = startedAt; tick() })
+$('audience').addEventListener('click', openAudience)
 $('full').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen(); else $('stage-area').requestFullscreen()
 })
@@ -68,7 +111,7 @@ export const buildPresenterDocument = (deck: DeckPayload, startIndex: number, no
   })
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src * data: file:; font-src data:">
-<title>${escapeHtml(deck.title)} — presenter</title><style>${deck.css}</style>
+<title>${escapeHtml(deck.title)} — presenter</title><style id="deck-css">${deck.css}</style>
 <style>
 :root{color-scheme:dark}
 html,body{height:100%;margin:0}
@@ -103,6 +146,7 @@ button:focus-visible{outline:3px solid #ff8a6b;outline-offset:2px}
   <button id="pause" type="button">Pause timer</button>
   <button id="reset" type="button">Reset timer</button>
   <button id="full" type="button">Full screen (F)</button>
+  <button id="audience" type="button">Open audience window</button>
 </footer>
 <div id="status" class="sr-only" role="status"></div>
 <script type="application/json" id="deck-data">${data}</script>

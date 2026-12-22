@@ -19,6 +19,8 @@ const modeCommands: CommandDescriptor[] = MODES.map((mode) => ({
 export const DECK_EXPORT_KINDS = ['html', 'pdf', 'png', 'pptx'] as const
 const deckActions = [
   { id: 'markdx.deck-present', event: 'markdx:present', arg: undefined, key: 'present' },
+  { id: 'markdx.deck-open-themes', event: 'markdx:open-themes-folder', arg: undefined, key: 'themes.open' },
+  { id: 'markdx.deck-reload-themes', event: 'markdx:reload-themes', arg: undefined, key: 'themes.reload' },
   ...DECK_EXPORT_KINDS.map((kind) => ({
     id: `markdx.deck-export-${kind}`,
     event: 'markdx:export-deck',

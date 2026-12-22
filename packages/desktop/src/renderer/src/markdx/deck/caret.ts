@@ -33,8 +33,15 @@ export const moveCaretToSlide = (index: number): void => {
   const first = marker
     ? (marker.nextElementSibling as HTMLElement | null)
     : editor.querySelector<HTMLElement>('.mu-paragraph, .mu-atx-heading, .mu-setext-heading')
-  const content = first?.querySelector<HTMLElement>('.mu-paragraph-content') ?? first
   ;(marker ?? editor.firstElementChild)?.scrollIntoView?.({ block: 'start' })
+  // An empty slide has no block for a caret to sit in: the next block is the
+  // next slide's. Leave the editor, so the pane keeps the slide it was given.
+  if (!first || first.matches('.mu-thematic-break')) {
+    window.getSelection()?.removeAllRanges()
+    currentFallback = index
+    return
+  }
+  const content = first.querySelector<HTMLElement>('.mu-paragraph-content') ?? first
   const walker = content && document.createTreeWalker(content, NodeFilter.SHOW_TEXT)
   let text: Node | null = null
   while (walker?.nextNode()) text = walker.currentNode

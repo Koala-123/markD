@@ -1003,6 +1003,10 @@
       },
       "deck": {
         "present": "Deck: Open presenter view",
+        "themes": {
+          "open": "Deck: Open my themes folder",
+          "reload": "Deck: Reload my themes"
+        },
         "export": {
           "html": "Deck: Export as HTML",
           "pdf": "Deck: Export as PDF",
@@ -1017,10 +1021,15 @@
       "slideOf": "Slide {current} of {total}",
       "goTo": "Go to slide {number}: {title}",
       "untitled": "untitled",
+      "themesOpen": "Open themes folder",
+      "themesReload": "Reload themes",
+      "themesLoaded": "{count} of your themes loaded",
+      "themesProblems": "These theme files could not be used: {list}",
       "editableBlock": "editable block",
       "editingBlock": "Editing as Markdown. Press Escape to finish.",
       "editingStarted": "Editing as Markdown. Press Escape to finish.",
       "editingDone": "Slide text updated",
+      "emptySlide": "Empty slide. Press Enter to add text.",
       "notes": "Notes:",
       "inspector": {
         "label": "Deck settings",

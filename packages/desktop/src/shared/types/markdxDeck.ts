@@ -19,3 +19,16 @@ export type DeckExportResult =
   | { status: 'saved'; path: string }
   | { status: 'canceled' }
   | { status: 'error'; message: string }
+
+/** One `.css` file from the user's themes folder. */
+export interface UserThemeFile {
+  file: string
+  css: string
+}
+
+export interface UserThemes {
+  folder: string
+  themes: UserThemeFile[]
+  /** Files that were left out, with the reason, for the user to read. */
+  skipped: Array<{ file: string; reason: string }>
+}

@@ -2,6 +2,7 @@ import { BrowserWindow, ipcMain } from 'electron'
 import type { DeckExportKind, DeckPayload } from '../../../shared/types/markdxDeck'
 import { exportDeck, parseDeckPayload } from './export'
 import { openPresenter } from './presenter'
+import { listUserThemes, openThemesFolder } from './userThemes'
 
 const KINDS: readonly DeckExportKind[] = ['html', 'pdf', 'png', 'pptx']
 
@@ -24,4 +25,7 @@ export const registerDeckHandlers = (): void => {
     const index = typeof start === 'number' && Number.isInteger(start) ? start : 0
     return openPresenter(BrowserWindow.fromWebContents(event.sender), deck, index)
   })
+
+  ipcMain.handle('mt::markdx-list-themes', () => listUserThemes())
+  ipcMain.handle('mt::markdx-open-themes-folder', () => openThemesFolder())
 }

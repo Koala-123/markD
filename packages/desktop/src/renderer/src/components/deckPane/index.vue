@@ -46,6 +46,24 @@
         >
         {{ t('markdx.deck.inspector.paginate') }}
       </label>
+      <button
+        type="button"
+        @click="openThemesFolder"
+      >
+        {{ t('markdx.deck.themesOpen') }}
+      </button>
+      <button
+        type="button"
+        @click="loadThemes"
+      >
+        {{ t('markdx.deck.themesReload') }}
+      </button>
+      <p
+        v-if="themeProblems"
+        class="deck-theme-problems"
+      >
+        {{ themeProblems }}
+      </p>
     </fieldset>
     <div
       class="deck-actions"
@@ -121,10 +139,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { useI18n } from 'vue-i18n'
 import { useEditorStore } from '@/store/editor'
 import bus from '@/bus'
-import { DECK_THEMES, renderDeck, stripSourceMarks, type RenderedDeck } from '@/markdx/deck/render'
+import { deckThemeNames, renderDeck, setUserThemes, stripSourceMarks, type RenderedDeck } from '@/markdx/deck/render'
 import { readDirective, setDirective } from '@/markdx/deck/directives'
 import { buildSlideFrame, describeSlide } from '@/markdx/deck/frame'
-import { blockText, spliceBlock } from '@/markdx/deck/blockEdit'
+import { appendBlock, blockText, spliceBlock } from '@/markdx/deck/blockEdit'
 import { caretSlideIndex, moveCaretToSlide } from '@/markdx/deck/caret'
 import { DECK_EXPORT_KINDS } from '@/commands/markdx'
 import type { DeckExportKind, DeckPayload } from '@shared/types/markdxDeck'
@@ -177,9 +195,32 @@ const size = computed(() => readDirective(currentMarkdown.value, 'size') ?? '')
 const paginate = computed(() => readDirective(currentMarkdown.value, 'paginate') === 'true')
 // A theme named in the file but not built in (a typo, or a user theme) stays
 // selectable, so the select never shows a value the file does not have.
+const availableThemes = ref<string[]>(deckThemeNames())
 const themeChoices = computed(() =>
-  (DECK_THEMES as readonly string[]).includes(theme.value) ? DECK_THEMES : [...DECK_THEMES, theme.value]
+  availableThemes.value.includes(theme.value) ? availableThemes.value : [...availableThemes.value, theme.value]
 )
+const themeProblems = ref('')
+
+// The user's own themes live in a folder the app owns; they are read again
+// when the pane opens and on request, not watched.
+const loadThemes = async (): Promise<void> => {
+  const loaded = await window.electron.ipcRenderer.invoke('mt::markdx-list-themes')
+  const problems = [
+    ...loaded.skipped.map(({ file, reason }) => `${file} (${reason})`),
+    ...setUserThemes(loaded.themes).map(({ file, message }) => `${file} (${message})`)
+  ]
+  availableThemes.value = deckThemeNames()
+  themeProblems.value = problems.length ? t('markdx.deck.themesProblems', { list: problems.join('; ') }) : ''
+  if (!editing) {
+    clearTimeout(renderTimer)
+    renderNow(currentMarkdown.value)
+  }
+  if (themeProblems.value) await say(themeProblems.value)
+  else if (loaded.themes.length) await say(t('markdx.deck.themesLoaded', { count: loaded.themes.length }))
+}
+const openThemesFolder = (): void => {
+  window.electron.ipcRenderer.invoke('mt::markdx-open-themes-folder')
+}
 
 const changeDirective = (key: string, value: string | undefined): void => {
   let next = currentMarkdown.value
@@ -193,7 +234,7 @@ const changeDirective = (key: string, value: string | undefined): void => {
 
 const deckPayload = (): DeckPayload => ({
   title: (editorStore.currentFile?.filename ?? 'deck').replace(/\.(md|markdown|mdown|mkd|txt)$/i, ''),
-  css: rendered.value.css,
+  css: rendered.value.css + rendered.value.fonts,
   slides: rendered.value.slides.map(stripSourceMarks),
   titles: slides.value.map((slide) => slide.title),
   notes: rendered.value.notes.map((lines) => lines.join('\n\n')),
@@ -228,10 +269,15 @@ const onExportCommand = (kind: unknown): void => {
 onMounted(() => {
   bus.on('markdx:export-deck', onExportCommand)
   bus.on('markdx:present', present)
+  bus.on('markdx:open-themes-folder', openThemesFolder)
+  bus.on('markdx:reload-themes', loadThemes)
+  loadThemes()
 })
 onBeforeUnmount(() => {
   bus.off('markdx:export-deck', onExportCommand)
   bus.off('markdx:present', present)
+  bus.off('markdx:open-themes-folder', openThemesFolder)
+  bus.off('markdx:reload-themes', loadThemes)
 })
 
 const currentIndex = ref(0)
@@ -243,7 +289,8 @@ const canvasFrame = computed(() => {
   return svg
     ? buildSlideFrame(rendered.value, svg, baseDirectory.value, {
       block: t('markdx.deck.editableBlock'),
-      editing: t('markdx.deck.editingBlock')
+      editing: t('markdx.deck.editingBlock'),
+      empty: t('markdx.deck.emptySlide')
     })
     : ''
 })
@@ -259,6 +306,9 @@ const EDIT_FLUSH_MS = 300
 let editing: { start: number; end: number; markdown: string } | undefined
 let flushTimer: ReturnType<typeof setTimeout> | undefined
 let focusStartWhenReady: number | undefined
+// Set while a block added to an empty slide waits to be opened for typing.
+let openWhenReady = false
+let addedStart: number | undefined
 
 const toCanvas = (message: object): void => canvasRef.value?.contentWindow?.postMessage(message, '*')
 const isLine = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0
@@ -272,13 +322,29 @@ const onCanvasMessage = (event: MessageEvent): void => {
   if (!canvasRef.value || event.source !== canvasRef.value.contentWindow) return
   const message = (event.data ?? {}) as { type?: unknown; start?: unknown; end?: unknown; text?: unknown; refocus?: unknown }
   if (message.type === 'begin') {
-    if (editing || !isLine(message.start) || !isLine(message.end) || currentMarkdown.value !== renderedMarkdown) {
+    const adding = editing !== undefined && addedStart === message.start
+    if (
+      !adding &&
+      (editing || !isLine(message.start) || !isLine(message.end) || currentMarkdown.value !== renderedMarkdown)
+    ) {
       toCanvas({ type: 'refuse' })
       return
     }
-    editing = { start: message.start, end: message.end, markdown: renderedMarkdown }
-    toCanvas({ type: 'raw', text: blockText(renderedMarkdown, message.start, message.end) })
+    if (!editing) editing = { start: message.start as number, end: message.end as number, markdown: renderedMarkdown }
+    addedStart = undefined
+    toCanvas({ type: 'raw', text: blockText(editing.markdown, editing.start, editing.end), select: adding })
     say(t('markdx.deck.editingStarted'))
+  } else if (message.type === 'add') {
+    // An empty slide has no block to click, so make one and open it for typing.
+    if (editing || currentMarkdown.value !== renderedMarkdown) return
+    const slideEnd = rendered.value.slideStartLines[currentIndex.value + 1] ?? renderedMarkdown.split('\n').length
+    const added = appendBlock(renderedMarkdown, slideEnd)
+    editing = { start: added.start, end: added.end, markdown: added.markdown }
+    addedStart = added.start
+    focusStartWhenReady = added.start
+    openWhenReady = true
+    canvasKey.value++
+    renderNow(added.markdown)
   } else if (message.type === 'ready') {
     // The script is running (a frame's `load` event also fires for the empty
     // page it starts as, so it cannot be used for this). A frame from another
@@ -287,8 +353,9 @@ const onCanvasMessage = (event: MessageEvent): void => {
   } else if (message.type === 'focused') {
     // Only now will the frame let one of its elements take focus.
     if (focusStartWhenReady === undefined) return
-    toCanvas({ type: 'focus', start: focusStartWhenReady })
+    toCanvas({ type: 'focus', start: focusStartWhenReady, edit: openWhenReady })
     focusStartWhenReady = undefined
+    openWhenReady = false
   } else if (message.type === 'edit' && editing && typeof message.text === 'string') {
     const next = spliceBlock(editing.markdown, editing.start, editing.end, message.text)
     editing = { ...editing, ...next }
@@ -298,6 +365,7 @@ const onCanvasMessage = (event: MessageEvent): void => {
     flushEdit()
     const { markdown, start } = editing
     editing = undefined
+    addedStart = undefined
     if (message.refocus === true) focusStartWhenReady = start
     canvasKey.value++
     renderNow(markdown)
@@ -390,10 +458,24 @@ const jumpToSlide = (index: number): void => {
   padding: 2px 4px;
   font: inherit;
 }
+.deck-inspector button {
+  font: inherit;
+  color: var(--editorColor);
+  background: transparent;
+  border: 1px solid var(--editorColor40);
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.deck-inspector button:focus-visible,
 .deck-inspector select:focus-visible,
 .deck-inspector input:focus-visible {
   outline: 2px solid var(--editorColor);
   outline-offset: 2px;
+}
+.deck-theme-problems {
+  flex-basis: 100%;
+  margin: 0;
 }
 .deck-actions {
   display: flex;
