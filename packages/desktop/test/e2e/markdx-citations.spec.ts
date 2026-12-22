@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
+import fs from 'fs'
 import http from 'http'
+import os from 'os'
+import path from 'path'
 import { launchWithMarkdown, placeCaretInEditor, sendIpcToRenderer } from './helpers'
 
 // Citations: `[@key]` in the document, the Zotero picker, and the deck with its
@@ -92,6 +95,23 @@ test.describe('markDX citations', () => {
     await runPaletteCommand('Citation: Insert from Zotero')
     await expect(status()).toContainText('Inserted [@doe2019].')
     await expect(page.locator('.mu-inline-citation')).toHaveCount(4)
+  })
+
+  test('an HTML export has the citations written out and a References list', async() => {
+    const target = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'markdx-cite-')), 'out.html')
+    await app.evaluate(({ dialog }, file) => {
+      ;(dialog as unknown as { showSaveDialog: unknown }).showSaveDialog = async() => ({ canceled: false, filePath: file })
+    }, target)
+    await sendIpcToRenderer(app, 'mt::show-export-dialog', 'styledHtml')
+    await page.locator('.print-settings-dialog .button-primary').last().click()
+    await expect.poll(() => fs.existsSync(target), { timeout: 15_000 }).toBe(true)
+    const html = fs.readFileSync(target, 'utf8')
+    expect(html).toContain('Smith &amp; Lee, 2020, p. 12')
+    expect(html).toContain('<h2')
+    expect(html).toMatch(/References/)
+    expect(html).toContain('Deep repair')
+    expect(html).not.toContain('[@smith2020')
+    fs.rmSync(path.dirname(target), { recursive: true, force: true })
   })
 
   test('with Zotero gone, the check says what to do', async() => {

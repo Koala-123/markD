@@ -112,6 +112,9 @@ import {
   type ILocale
 } from '@muyajs/core'
 import { exportStyledHTML, type HeaderFooterPart } from '@/util/exportHtml'
+import { citeDocument } from '@/markdx/citations/document'
+import { useCitationsStore } from '@/store/markdxCitations'
+import { findCitations } from 'common/markdx/citations/pandoc'
 import { applyCursor, isIndexCursor } from '@/util/cursor'
 import EditorSearch from '../search/index.vue'
 import bus from '@/bus'
@@ -1285,6 +1288,19 @@ interface ExportOptions {
   [key: string]: unknown
 }
 
+// What leaves the app (HTML, PDF, print) has its citations written out and a
+// References list added. The document in the editor keeps `[@key]` as typed.
+const markdownForExport = async (markdown: string): Promise<string> => {
+  if (!findCitations(markdown).length) return markdown
+  const citations = useCitationsStore()
+  await citations.ensureLoaded(markdown, currentFile.value?.pathname ?? '')
+  const cited = citeDocument(markdown, citations.items, t('markdx.deck.references'))
+  if (citations.items.length && cited.missing.length) {
+    citations.say({ key: 'markdx.citations.missing', params: { keys: cited.missing.join(', ') }, problem: true })
+  }
+  return cited.markdown
+}
+
 const handleExport = async (options: unknown) => {
   const opts = options as ExportOptions
   const { type, headerFooterStyled, htmlTitle } = opts
@@ -1295,7 +1311,7 @@ const handleExport = async (options: unknown) => {
 
   const extraCss = await getCssForOptions(opts as unknown as PdfCssOptions)
   const htmlToc = getHtmlToc(editor.value.getTOC(), opts as unknown as HtmlTocOptions)
-  const markdown = editor.value.getMarkdown()
+  const markdown = await markdownForExport(editor.value.getMarkdown())
   const header = (opts.header ?? null) as HeaderFooterPart | null
   const footer = (opts.footer ?? null) as HeaderFooterPart | null
 
@@ -1399,7 +1415,7 @@ const handleExportPreview = async (options: unknown) => {
   try {
     const extraCss = await getCssForOptions(opts as unknown as PdfCssOptions)
     const htmlToc = getHtmlToc(editor.value.getTOC(), opts as unknown as HtmlTocOptions)
-    const markdown = editor.value.getMarkdown()
+    const markdown = await markdownForExport(editor.value.getMarkdown())
     const header = (opts.header ?? null) as HeaderFooterPart | null
     const footer = (opts.footer ?? null) as HeaderFooterPart | null
     const html = await exportStyledHTML(editor.value, markdown, {

@@ -6,6 +6,9 @@ import path from 'path'
 import { findCitations } from '../../../src/common/markdx/citations/pandoc'
 import { parseBibtex, parseCslJson, parseLibraryText, unTex } from '../../../src/common/markdx/citations/bibtex'
 import { formatCitations } from '../../../src/renderer/src/markdx/citations/format'
+import { citeDocument } from '../../../src/renderer/src/markdx/citations/document'
+import { citeDeck } from '../../../src/renderer/src/markdx/citations/deck'
+import { citationSettings } from '../../../src/common/markdx/citations/settings'
 import { CSL_STYLES, styleFor } from '../../../src/renderer/src/markdx/citations/styles'
 import { loadLibrary, pickCitation } from '../../../src/main/markdx/zotero/zotero'
 
@@ -132,6 +135,55 @@ describe('formatCitations', () => {
     expect(styleFor('nonsense')).toMatchObject({ id: 'apa', known: false })
     expect(styleFor('ieee.csl')).toMatchObject({ id: 'ieee', known: true })
     expect(styleFor('__proto__').known).toBe(false)
+  })
+})
+
+describe('citeDocument and citeDeck', () => {
+  const library = parseBibtex(BIB)
+
+  it('adds a References heading at the end of an exported document', () => {
+    const out = citeDocument('Text [@smith2020].\n', library, 'References')
+    expect(out.markdown).toMatch(/^Text \(Smith & van der Berg, 2020\)\.\n\n## References\n\nDoe|^Text \(Smith & van der Berg, 2020\)\.\n\n## References\n\nSmith/)
+    expect(out.markdown.trimEnd().split('\n\n')).toHaveLength(3)
+  })
+
+  it('puts the list under a References heading the author already wrote', () => {
+    const out = citeDocument('A [@doe2019].\n\n## Bibliography\n\nafter\n', library, 'References')
+    expect(out.markdown).toBe('A (Doe, 2019).\n\n## Bibliography\n\nDoe, J. (2019). *A Book*. Press.\n\nafter\n')
+  })
+
+  it('leaves a document with no usable citation as it was', () => {
+    expect(citeDocument('plain', library, 'References').markdown).toBe('plain')
+    expect(citeDocument('[@nope]', library, 'References')).toMatchObject({ markdown: '[@nope]', missing: ['nope'] })
+  })
+
+  it('a deck keeps its line numbers and marks where the generated slides begin', () => {
+    const deck = '---\nmarp: true\n---\n\n# A\n\ntext [@doe2019]\n\n\n'
+    const out = citeDeck(deck, library, 'References')
+    const lines = out.markdown.split('\n')
+    expect(lines.slice(0, 7)).toEqual(deck.split('\n').slice(0, 7).map((line) => line.replace('[@doe2019]', '(Doe, 2019)')))
+    expect(out.generatedFromLine).toBe(7)
+    expect(lines[8]).toBe('---')
+    expect(lines[10]).toBe('# References')
+  })
+
+  it('splits a long reference list over several slides', () => {
+    const many = Array.from({ length: 30 }, (_v, n) => `@book{k${n}, author = {Author, A}, title = {${'Long title '.repeat(8)}${n}}, publisher = {Press}, year = {2000}}`).join('\n')
+    const keys = Array.from({ length: 30 }, (_v, n) => `[@k${n}]`).join(' ')
+    const out = citeDeck(`${keys}\n`, parseBibtex(many), 'References')
+    expect(out.markdown).toMatch(/# References \(1\/\d+\)/)
+  })
+})
+
+describe('citationSettings', () => {
+  it('reads bibliography as a value, a flow list or a block list, and csl', () => {
+    expect(citationSettings('---\nbibliography: refs.bib\ncsl: ieee\n---\n')).toEqual({ bibliography: ['refs.bib'], style: 'ieee' })
+    expect(citationSettings('---\nbibliography: [a.bib, "b c.json"]\n---\n').bibliography).toEqual(['a.bib', 'b c.json'])
+    expect(citationSettings('---\nbibliography:\n  - a.bib\n  - b.bib # two\ntitle: x\n---\n').bibliography).toEqual(['a.bib', 'b.bib'])
+  })
+
+  it('finds nothing without front matter, and ignores the body', () => {
+    expect(citationSettings('bibliography: x.bib')).toEqual({ bibliography: [] })
   })
 })
 

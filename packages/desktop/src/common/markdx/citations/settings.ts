@@ -9,7 +9,7 @@ export interface CitationSettings {
   style?: string
 }
 
-const unquote = (value: string): string => value.replace(/^(["'])(.*)\1$/, '$2').trim()
+const unquote = (value: string): string => value.trim().replace(/^(["'])(.*)\1$/, '$2')
 const withoutComment = (value: string): string => {
   const at = value.search(/[ \t]#/)
   return (at === -1 ? value : value.slice(0, at)).trim()

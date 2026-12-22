@@ -281,6 +281,10 @@ touching its files.
   changed. The References slides have no source marks, no "add text" button, and a click on
   their thumbnail does not move the caret. While you type on a slide, the block shows the
   raw `[@key]`.
+- **Exports.** HTML, PDF, print and print preview write each citation out and list the
+  cited works under a "References" heading: one the author already wrote ("References" or
+  "Bibliography") gets the list, otherwise a heading is added at the end. The open
+  document keeps `[@key]`.
 - **Commands (palette):** `Citation: Insert from Zotero` (opens the picker, inserts
   `[@key]` at the caret) and `Citation: Check the reference library` (says which tier
   worked and how many references, or what to fix and what was tried).
@@ -292,11 +296,12 @@ touching its files.
 
 ### Phase 4 tested
 
-- Unit: 23 specs in `markdx-citations.spec.ts` (parsing and its exclusions, BibTeX and
+- Unit: 31 specs in `markdx-citations.spec.ts` (parsing and its exclusions, BibTeX and
   CSL-JSON, citeproc output for APA, IEEE and Chicago, markup safety, and all three
   tiers against a real local HTTP server and real temp files) plus 5 Muya lexer specs.
   Full desktop suite 890 passed (60 files); full Muya suite 1449 passed (213 files).
-- e2e, 5 specs (`markdx-citations.spec.ts`): the deck shows `(Smith & Lee, 2020, p. 12)`
+- e2e, 6 specs (`markdx-citations.spec.ts`): an HTML export has the citation written out
+  and a References list; the deck shows `(Smith & Lee, 2020, p. 12)`
   and a References slide; an unknown key stays as typed and is announced; the References
   slide cannot be typed on; in Doc mode the chip renders and the picker inserts at the
   caret; with the server gone the check says what to do. Run with 21 other e2e (mode switch,
@@ -311,8 +316,10 @@ touching its files.
 
 ### Phase 4 not finished
 
-- Doc mode and the HTML/PDF/Word export show `[@key]` as written, not as the style
-  formats it, and no bibliography is added. Only decks are formatted.
+- **Doc mode** shows `[@key]` as a chip with the source text, not as the style writes it
+  (Muya would need the library and a re-draw when it arrives). Decks and HTML, PDF and
+  print output are formatted. Word (`.docx`) export goes through Pandoc and is not formatted.
+- The References heading is found by pattern, so one inside a code fence would be taken for it.
 - Narrative citations (`@key` with no brackets) and a citation split over two lines are
   not recognised.
 - `csl:` takes the three built-in ids, not a path to your own `.csl` file.
