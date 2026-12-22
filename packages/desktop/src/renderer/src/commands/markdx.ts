@@ -35,10 +35,28 @@ const deckCommands: CommandDescriptor[] = deckActions.map(({ id, event, arg }) =
   }
 }))
 
-export const markdxCommands: CommandDescriptor[] = [...modeCommands, ...deckCommands]
+// Notebook commands show the notebook first, so their result and any message
+// are on screen. The store does the work; the view only reflects it. It is
+// loaded on use: the store reaches the editor store, which imports the command
+// list, so a top-level import here would be a cycle.
+const NOTEBOOK_ACTIONS = ['new-page', 'new-section', 'create', 'open'] as const
+const notebookCommands: CommandDescriptor[] = NOTEBOOK_ACTIONS.map((action) => ({
+  id: `markdx.notebook-${action}`,
+  execute: async() => {
+    bus.emit('markdx:set-mode', 'notebook')
+    const { useNotebookStore } = await import('@/store/markdxNotebook')
+    const notebook = useNotebookStore()
+    if (action === 'new-page') await notebook.addPage()
+    else if (action === 'new-section') await notebook.addSection()
+    else await notebook.start(action)
+  }
+}))
+
+export const markdxCommands: CommandDescriptor[] = [...modeCommands, ...deckCommands, ...notebookCommands]
 
 /** Command id → locale key, merged into the palette's description lookup. */
 export const MARKDX_COMMAND_KEYS: Record<string, string> = Object.fromEntries([
   ...MODES.map((mode) => [modeCommandId(mode), `markdx.commands.mode.${mode}`]),
-  ...deckActions.map(({ id, key }) => [id, `markdx.commands.deck.${key}`])
+  ...deckActions.map(({ id, key }) => [id, `markdx.commands.deck.${key}`]),
+  ...NOTEBOOK_ACTIONS.map((action) => [`markdx.notebook-${action}`, `markdx.commands.notebook.${action}`])
 ])

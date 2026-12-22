@@ -33,6 +33,7 @@ import type {
 import type { BufferedState as BufferedStateType } from './bufferedState'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { DeckPayload, DeckExportKind, DeckExportResult, UserThemes } from './markdxDeck'
+import type { NotebookHit, NotebookOp, NotebookResult, NotebookStart } from './markdxNotebook'
 
 // =================================================================
 // Invoke channels (renderer → main, returns Promise<T>)
@@ -53,6 +54,11 @@ export interface IpcInvokeChannels {
   'mt::markdx-open-presenter': { args: [deck: DeckPayload, startIndex: number]; ret: void }
   'mt::markdx-list-themes': { args: []; ret: UserThemes }
   'mt::markdx-open-themes-folder': { args: []; ret: string }
+  'mt::markdx-nb-find': { args: [file: string]; ret: string | null }
+  'mt::markdx-nb-start': { args: [kind: 'create' | 'open']; ret: NotebookStart }
+  'mt::markdx-nb-read': { args: [root: string]; ret: NotebookResult }
+  'mt::markdx-nb-op': { args: [root: string, op: NotebookOp]; ret: NotebookResult }
+  'mt::markdx-nb-search': { args: [root: string, query: string]; ret: NotebookHit[] }
   'mt::fs::is-directory': { args: [path: string]; ret: boolean }
   'mt::fs::is-executable': { args: [path: string]; ret: boolean }
   'mt::fs::is-file': { args: [path: string]; ret: boolean }

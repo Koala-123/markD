@@ -5,10 +5,12 @@
   >
     <tabs v-show="showTabBar" />
     <format-toolbar v-show="!sourceCode" />
+    <notebook-sections v-if="viewMode === 'notebook'" />
     <div
       class="container"
-      :class="{ 'with-deck': viewMode === 'deck' }"
+      :class="{ 'with-deck': viewMode === 'deck' || viewMode === 'notebook' }"
     >
+      <notebook-pages v-if="viewMode === 'notebook'" />
       <editor
         :markdown="markdown"
         :cursor="cursor"
@@ -36,6 +38,8 @@ import SourceCode from './sourceCode.vue'
 import TabNotifications from './notifications.vue'
 import FormatToolbar from '../formatToolbar/index.vue'
 import DeckPane from '../deckPane/index.vue'
+import NotebookSections from '../notebookPane/sections.vue'
+import NotebookPages from '../notebookPane/pages.vue'
 import { useModeStore } from '@/store/markdxMode'
 
 defineProps<{
@@ -69,7 +73,8 @@ const { mode: viewMode } = storeToRefs(useModeStore())
     flex: 1;
     overflow: hidden;
   }
-  /* Deck mode: the editor keeps the left, the slides take the right. */
+  /* Deck mode: the editor keeps the left, the slides take the right. Notebook
+     mode: the page list takes the left, the editor the rest. */
   & > .container.with-deck {
     display: flex;
     & > .editor-wrapper {

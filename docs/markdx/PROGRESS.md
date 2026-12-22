@@ -11,7 +11,7 @@ protected) and `BASELINE.md` (what "green" means here).
 | Phase 0: rebrand | **done**, pushed | `brand/markdx` |
 | Phase 1: modes shell | **done**, pushed | `markdx/phase-1-modes` |
 | Phase 2: Marp decks | **done except the items in "Phase 2 not finished"**, pushed | `markdx/phase-2-marp` |
-| Phase 3: notebooks | **done except the items in "Phase 3 not finished"**, pushed | `markdx/phase-3-notebooks` |
+| Phase 3: notebooks (note-taking) | **done except the items in "Phase 3 not finished"** | `markdx/phase-3-notebooks` |
 | Phase 4: Zotero | not started (Q1 answered: no upstream sync) | `markdx/phase-4-zotero` |
 | Phase 5: brand, UI, marketing | not started | `markdx/phase-5-brand` |
 
@@ -182,82 +182,72 @@ live thumbnails while a block is open.
 
 ## Phase 3 (notebooks): what exists
 
-A Notebook-mode file shows the document's `{run}` fences as cells in a pane
-beside the editor. The `.md` stays clean: a cell is a normal fenced block.
+**What Notebook means.** A notebook for taking notes: a collection of sections
+and pages. (The brief's Phase 3 described runnable cells. I built that first,
+you said you meant note-taking, and the runnable work was removed in commit
+`3cea5c6a`. It is still in git history on this branch, in `dcd82b36` to
+`7650f936`, if it is ever wanted back as a separate feature.)
 
-- **Trust gate.** Nothing runs on open. A document starts untrusted; "Trust and
-  run" is stored per path in `userData/markdx-trust.json`. The check is in the
-  runner (`createRunner`), before any worker or kernel is created, and again in
-  the main process before a Jupyter kernel is touched. Tested: an untrusted file
-  creates no `Worker`, even when "Run all" is sent through the command palette.
-- **Outputs** go to `<dir>/.markdx/<file>.outputs.json`, written atomically. The
-  file is treated as untrusted input and validated when read. Each output is tied
-  to its cell by a fingerprint of language and source, so an edited cell shows
-  its old output marked stale instead of lying. They survive a restart (tested).
-- **JavaScript** cells run in a Web Worker (`display.table/html/svg/png/vega`).
-- **Python** cells run in Pyodide 314.0.8 (Python 3.14), in a Web Worker. The
-  runtime ships in the app and is served by a main-process scheme,
-  `markdx-pyodide://runtime/<file>`, from an allowlist. numpy, pandas and
-  matplotlib are **not** in the installer: they download once, after a consent
-  dialog that names the host and the size, from `cdn.jsdelivr.net`. Each file is
-  verified against the SHA-256 in the lock file that ships with the app. Plain
-  Python works offline.
-- **Jupyter kernels (3b).** A cell marked `{run kernel}` (default kernel for its
-  language) or `{run kernel=ir}` runs in a real kernel. The main process starts
-  `jupyter server` bound to 127.0.0.1 on a free port with a random token held in
-  memory; the renderer never sees the token. Interrupt and restart work; stdout,
-  stderr, text, HTML, SVG, PNG and Vega-Lite are shown. `jupyter` is found on
-  PATH and in the usual install folders, or through `MARKDX_JUPYTER`. I did not
-  add `@jupyterlab/services`: Node's `fetch` and `WebSocket` cover the three REST
-  calls and one socket needed, so there is no new dependency (D26).
-- **`.ipynb` (3c).** "Notebook: Import a Jupyter notebook" writes `<name>.md` and
-  its sidecar next to the notebook (never over an existing file; the original is
-  untouched). "Export .ipynb" builds a format 4 notebook from the document and
-  its outputs. Kernel metadata survives a round trip through the sidecar.
-- **HTML outputs** are sanitised (DOMPurify) and shown in `sandbox=""` iframes
-  with their own CSP. Vega-Lite is drawn in the renderer to an SVG image.
-- **Screen readers.** Each cell is a labelled group, outputs are labelled per
-  cell, status changes go through a live region, and the consent dialog is an
-  `alertdialog` that takes focus. Roles and names are tested; speech is not.
+- **On disk.** A notebook is a folder with `.markdx/notebook.json`. Its
+  subfolders are **sections**; the `.md` / `.markdown` files in a section are
+  **pages**. Markdown files lying directly in the notebook folder show as a
+  "Notes" tab. The manifest only remembers order; names and text are the files,
+  so a notebook opens in any editor. A folder of notes you already have can be
+  adopted as it is ("Create a notebook in a folder" keeps every file).
+- **Screen.** Section tabs along the top, a list of the section's pages on the
+  left, the normal editor on the right. A file inside a notebook folder opens in
+  Notebook mode by itself.
+- **Doing things.** New section, new page, rename, move (left/right, up/down),
+  delete (to the system trash, after asking), and search across titles and text
+  of the whole notebook. Same actions are in the command palette
+  (`Notebook: New page`, `New section`, `Create a notebook in a folder`, `Open a
+  notebook folder`).
+- **Safety.** Every path is built inside the notebook folder; names with `/ \ :
+  * ? " < > |`, a leading dot, a trailing dot, Windows reserved names or over 100
+  characters are refused. Nothing is overwritten (`wx` writes, "already exists"
+  errors). Deleting goes to the trash. Renaming a page that is open repoints its
+  tab, the way MarkText's own sidebar rename does, so saving after a rename
+  writes the new file (tested).
+- **Screen readers.** Section tabs are a real tab list (arrow keys, Home, End,
+  roving focus); the page list is a labelled list with `aria-current="page"`
+  on the open page; actions are labelled toolbars; delete asks in an
+  `alertdialog` that starts on Cancel; rename opens a labelled field that takes
+  focus; every result is spoken through a live region. Selection and the open
+  page are shown by weight and a bar, not by colour alone. Roles and names are
+  tested; speech is not.
 
 ### Phase 3 tested
 
-Unit: cell parsing (including `{run kernel}`), outputs file validation and
-matching, the runner's trust gate, tables, HTML sanitising, Jupyter message
-conversion, kernel choice, `.ipynb` import, export and round trip, Python package
-planning, the allowlist and the checksum refusal (885 tests in the whole suite).
-End to end (Electron): untrusted runs nothing; trust then table and chart;
-sidecar present and Markdown byte-identical; outputs survive a restart; an
-endless loop is interrupted; plain Python offline; the consent decline; import
-and export of `.ipynb`; no-Jupyter message. Two e2e tests are opt-in and **were
-run once by hand and passed**, but do not run in a plain `pnpm test:e2e`:
-`MARKDX_E2E_NETWORK=1` (the package download, a pandas table and a matplotlib
-plot) and `MARKDX_E2E_JUPYTER=<path to jupyter>` (a real kernel with state, a
-table, a plot, an error).
+Unit (15): names, adopting a folder, finding a notebook from any file inside it,
+unique names, no overwrite, rename keeping order, case-only rename, move, trash
+(not delete), paths that try to leave the notebook, a damaged manifest, a section
+called `__proto__`, search. This found one real bug (a move was lost because the
+order was re-read from the old file). End to end, in Electron (10): a file in a
+notebook opens in Notebook mode on its own section; arrow keys between tabs; a
+page opens; new page; rename the open page, then type and save and check the
+text landed in the renamed file; a bad name changes nothing; new section then
+rename; order of sections and pages and the manifest; search; delete with
+confirmation and the trash call; create a notebook from a plain folder without
+touching its files.
 
 ### Phase 3 not finished
 
-- Trust is by **path**. A file edited outside the app, or replaced, stays
-  trusted. There is no hash check on trust.
-- JavaScript `let`/`const` at column 0 become `var` so cells share names; that
-  is a text rewrite, not a parser.
-- Interrupting or restarting a built-in runtime **drops its variables** (the
-  worker is terminated). Kernels keep theirs on interrupt and lose them on
-  restart, as in Jupyter.
-- Only numpy, pandas and matplotlib are offered for Python. `micropip` and other
-  packages are not.
-- HTML output frames have a fixed height; interactive widgets (ipywidgets) are
-  not supported, and neither is stdin (`input()`).
-- `.ipynb` import keeps text, code and common outputs. Cell metadata, ids,
-  attachments and execution counts are dropped (documented in `ipynb.ts`).
-- Kernels are per document and live until the app quits; there is no UI to list
-  or stop them yet. The Jupyter server is started with whatever Python the
-  `jupyter` command belongs to; markDX does not install anything.
-- Not tried: Windows and Linux (finding `jupyter`, the scheme, workers). Only
-  macOS was run. The download dialog was tried on a fast connection only.
-- **Muya has no cell widget.** The brief's 3a speaks of a "cell block" in the
-  editor; I built the cells as a pane beside the editor, because Muya is not
-  changed in this phase (D24).
+- The page title is its **file name**. The first `# heading` in the file is not
+  kept in step with it.
+- Two levels only: notebook, sections, pages. Sub-folders inside a section are
+  not shown (their files are untouched).
+- The list is read when you act and when you open a page. Files added or
+  changed **outside the app** appear after the next action or page open; there
+  is no folder watcher.
+- Deleting the page you are on leaves its tab open (MarkText's usual behaviour
+  for a file that disappears) and opens a neighbouring page.
+- Notebook mode on a tab is decided once per tab: a notebook created later over
+  a folder whose files are already open does not switch those tabs.
+- No drag and drop (move buttons instead, for keyboard and screen-reader use).
+- English strings only; other languages fall back to English.
+- Only macOS was run. The delete test replaces the system trash call (to keep
+  the test's folder tidy); the real trash was not exercised in a test.
+- Not looked at in a light theme or at narrow window widths.
 
 ## Next
 
@@ -290,10 +280,9 @@ Phase 4 (Zotero), then Phase 5 (brand, UI, marketing).
 | D21 | PNG-decoding for the visual diff happens in the page (canvas), not with `nativeImage`. | `nativeImage` decoding took the app down on one slide. |
 | D22 | SIL OFL 1.1 is an allowed licence, for bundled fonts (owner, 2026-12-22). | gaia's Lato and Roboto Mono are OFL. It lets an app embed fonts; the licence check's list and `THIRD-PARTY-LICENSES.txt` were updated. |
 | D23 | The audience window is opened by the presenter page (`window.open` by name) and filled by that page's script; the main process only allows that one window and forwards its keys with fixed strings. | A preload for the presenter would mean a second preload entry in the build config. The cost: the two windows only work together while the presenter page is alive, which is the only time they are wanted. |
-| D24 | Notebook cells live in a pane beside the editor, not inside Muya. | Changing Muya's block model is a larger, riskier change than the brief's behaviour needs (run button, status, output next to the code); the Markdown stays standard fences, so a later in-editor widget can replace the pane without changing files. |
-| D25 | Python packages download once after consent, and are checked against the shipped lock file's SHA-256. Pyodide's MPL-2.0 is an allowed licence (owner, 2026-12-22). | Bundling numpy/pandas/matplotlib would add tens of MB to every install. The checksum means the CDN is not trusted blindly. |
-| D26 | No `@jupyterlab/services`; the main process talks to Jupyter with `fetch` and `WebSocket`. | Three REST calls and one socket. Avoids a dependency tree (and its licences) for a few dozen lines. Say so if you want it in anyway. |
-| D27 | The renderer asks, but the main process also checks trust before starting a kernel. | A kernel is a whole process with the user's rights; a second check costs one line. |
+| D24 | "Notebook" means a note-taking notebook of sections and pages, stored as a folder of Markdown files. The runnable-cell notebook (Pyodide, Jupyter, .ipynb) was removed. | Owner, 2026-12-22. Files stay readable anywhere; no database; no lock-in. The MPL-2.0 allowance for Pyodide was removed again with it (OFL-1.1 for fonts stays). |
+| D25 | A file inside a notebook folder opens in Notebook mode; changing mode by hand still wins. | A page opened from the list must keep the notebook around it, and "mode" is per tab. |
+| D26 | Pages are renamed on disk first, then open tabs are repointed with the editor store's `RENAME_IF_NEEDED`. | It is the same path MarkText's sidebar rename takes, so history, text and later saves follow the file. |
 
 ## Open questions for the owner
 
