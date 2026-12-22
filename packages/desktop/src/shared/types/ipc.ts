@@ -34,6 +34,7 @@ import type { BufferedState as BufferedStateType } from './bufferedState'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { DeckPayload, DeckExportKind, DeckExportResult, UserThemes } from './markdxDeck'
 import type { PythonPlan } from './markdxPython'
+import type { JupyterSpecs, KernelOutput } from './markdxJupyter'
 
 // =================================================================
 // Invoke channels (renderer → main, returns Promise<T>)
@@ -57,6 +58,13 @@ export interface IpcInvokeChannels {
   'mt::markdx-notebook-read': { args: [documentPath: string]; ret: string | null }
   'mt::markdx-notebook-write': { args: [documentPath: string, text: string]; ret: void }
   'mt::markdx-trust-get': { args: [documentPath: string]; ret: boolean }
+  'mt::markdx-jupyter-specs': { args: [documentPath: string]; ret: JupyterSpecs }
+  'mt::markdx-jupyter-run': {
+    args: [documentPath: string, kernel: string | null, language: string, code: string, runId: number]
+    ret: { ok: boolean }
+  }
+  'mt::markdx-jupyter-interrupt': { args: [documentPath: string]; ret: void }
+  'mt::markdx-jupyter-restart': { args: [documentPath: string]; ret: void }
   'mt::markdx-python-plan': { args: []; ret: PythonPlan }
   'mt::markdx-python-install': { args: []; ret: void }
   'mt::markdx-trust-set': { args: [documentPath: string, trusted: boolean]; ret: void }
@@ -227,6 +235,7 @@ export interface IpcSyncChannels {
 // =================================================================
 
 export interface IpcMainEventChannels {
+  'mt::markdx-jupyter-output': [runId: number, output: KernelOutput]
   'language-changed': [language: string]
   'mt::UPDATE_AVAILABLE': [info?: unknown]
   'mt::UPDATE_DOWNLOADED': [info?: unknown]

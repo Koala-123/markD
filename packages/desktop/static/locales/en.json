@@ -1046,6 +1046,7 @@
       "cellLabel": "Cell {number}, {language}",
       "cellTitle": "Cell {number}",
       "untagged": "no language",
+      "kernel": "kernel",
       "runCell": "Run cell {number}",
       "run": "Run",
       "outputLabel": "Output of cell {number}",

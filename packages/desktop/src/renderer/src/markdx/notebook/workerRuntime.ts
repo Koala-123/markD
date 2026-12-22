@@ -14,10 +14,10 @@ interface Message {
  * interrupt or restart. The worker speaks one protocol: it is sent
  * `{ id, code }` and answers with `output` messages and one `done`.
  */
-export const createWorkerRuntime = (spawn: () => Worker): Runtime => {
+export const createWorkerRuntime = (spawn: () => Worker, interruptedMessage: string): Runtime => {
   let worker: Worker | undefined
   let nextId = 1
-  let pending: { id: number; finish: (result: { ok: boolean }) => void } | undefined
+  let pending: { id: number; finish: (result: { ok: boolean }) => void; emit: (output: CellOutput) => void } | undefined
 
   const stop = (): void => {
     worker?.terminate()
@@ -31,7 +31,7 @@ export const createWorkerRuntime = (spawn: () => Worker): Runtime => {
       const active = worker
       return new Promise((resolve) => {
         let size = 0
-        pending = { id, finish: resolve }
+        pending = { id, finish: resolve, emit }
         active.onmessage = (event: MessageEvent<Message>) => {
           const message = event.data
           if (message.id !== id) return
@@ -61,6 +61,7 @@ export const createWorkerRuntime = (spawn: () => Worker): Runtime => {
       // A running script cannot be stopped from outside; the worker is dropped
       // and the next run starts a fresh one.
       stop()
+      pending.emit({ type: 'error', name: 'Interrupted', message: interruptedMessage })
       pending.finish({ ok: false })
       pending = undefined
     },

@@ -30,6 +30,15 @@ describe('parseCells', () => {
     expect(parseCells(doc).map((cell) => cell.code)).toEqual(['real()'])
   })
 
+  it('reads {run kernel} and {run kernel=name} as a request for a Jupyter kernel', () => {
+    const doc = [fence('python {run kernel}', 'a'), fence('r {run kernel=ir}', 'b'), fence('python {run}', 'c'), fence('python {run kernel=}', 'd')].join('\n')
+    expect(parseCells(doc).map((cell) => [cell.code, cell.kernel])).toEqual([
+      ['a', { name: null }],
+      ['b', { name: 'ir' }],
+      ['c', undefined]
+    ])
+  })
+
   it('handles tildes, a bare {run}, indentation and an unclosed fence', () => {
     expect(parseCells('~~~ {run}\nx\n~~~').map((cell) => [cell.language, cell.code])).toEqual([['', 'x']])
     expect(parseCells('  ```js {run}\n  a\n    b\n  ```').map((cell) => cell.code)).toEqual(['a\n  b'])
@@ -91,7 +100,7 @@ describe('the trust gate', () => {
   it('stops an untrusted document before any runtime exists', async() => {
     const factory = vi.fn(fake)
     const runner = createRunner(() => false, factory)
-    await expect(runner.run('js', 'evil()', () => undefined)).rejects.toBeInstanceOf(NotTrustedError)
+    await expect(runner.run({ language: 'js' }, 'evil()', () => undefined)).rejects.toBeInstanceOf(NotTrustedError)
     expect(factory).not.toHaveBeenCalled()
   })
 
@@ -99,16 +108,29 @@ describe('the trust gate', () => {
     let trusted = true
     const runtime = fake()
     const runner = createRunner(() => trusted, () => runtime)
-    await runner.run('js', '1', () => undefined)
+    await runner.run({ language: 'js' }, '1', () => undefined)
     trusted = false
-    await expect(runner.run('js', '2', () => undefined)).rejects.toBeInstanceOf(NotTrustedError)
+    await expect(runner.run({ language: 'js' }, '2', () => undefined)).rejects.toBeInstanceOf(NotTrustedError)
     expect(runtime.run).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a kernel and the built-in runtime of the same language apart', async() => {
+    const made: string[] = []
+    const runner = createRunner(() => true, (target) => {
+      made.push(target.kernel ? `kernel:${target.kernel.name ?? ''}` : 'builtin')
+      return fake()
+    })
+    await runner.run({ language: 'python' }, '1', () => undefined)
+    await runner.run({ language: 'python', kernel: { name: null } }, '1', () => undefined)
+    await runner.run({ language: 'python', kernel: { name: 'other' } }, '1', () => undefined)
+    await runner.run({ language: 'python' }, '1', () => undefined)
+    expect(made).toEqual(['builtin', 'kernel:', 'kernel:other'])
   })
 
   it('reports a language it cannot run instead of guessing', async() => {
     const emitted: CellOutput[] = []
     const runner = createRunner(() => true, () => undefined)
-    expect(await runner.run('cobol', 'x', (output) => emitted.push(output))).toEqual({ ok: false })
+    expect(await runner.run({ language: 'cobol' }, 'x', (output) => emitted.push(output))).toEqual({ ok: false })
     expect(emitted[0]).toMatchObject({ type: 'error', name: 'NoRuntime' })
   })
 })

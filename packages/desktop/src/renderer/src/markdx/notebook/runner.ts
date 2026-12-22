@@ -18,7 +18,13 @@ export interface Runtime {
   dispose: () => void
 }
 
-export type RuntimeFactory = (language: string) => Runtime | undefined
+/** What decides where a cell runs. */
+export interface RunTarget {
+  language: string
+  kernel?: { name: string | null }
+}
+
+export type RuntimeFactory = (target: RunTarget) => Runtime | undefined
 
 /**
  * The only door through which a cell's code reaches a runtime. Trust is asked
@@ -29,21 +35,22 @@ export type RuntimeFactory = (language: string) => Runtime | undefined
 export const createRunner = (isTrusted: () => boolean, factory: RuntimeFactory) => {
   const runtimes = new Map<string, Runtime>()
 
-  const runtimeFor = (language: string): Runtime | undefined => {
-    let runtime = runtimes.get(language)
+  const runtimeFor = (target: RunTarget): Runtime | undefined => {
+    const key = target.kernel ? `kernel:${target.kernel.name ?? ''}:${target.language}` : target.language
+    let runtime = runtimes.get(key)
     if (!runtime) {
-      runtime = factory(language)
-      if (runtime) runtimes.set(language, runtime)
+      runtime = factory(target)
+      if (runtime) runtimes.set(key, runtime)
     }
     return runtime
   }
 
   return {
-    async run(language: string, code: string, emit: (output: CellOutput) => void): Promise<{ ok: boolean }> {
+    async run(target: RunTarget, code: string, emit: (output: CellOutput) => void): Promise<{ ok: boolean }> {
       if (!isTrusted()) throw new NotTrustedError()
-      const runtime = runtimeFor(language)
+      const runtime = runtimeFor(target)
       if (!runtime) {
-        emit({ type: 'error', name: 'NoRuntime', message: `There is no way to run "${language || 'untagged'}" cells.` })
+        emit({ type: 'error', name: 'NoRuntime', message: `There is no way to run "${target.language || 'untagged'}" cells.` })
         return { ok: false }
       }
       return runtime.run(code, emit)

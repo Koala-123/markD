@@ -102,7 +102,7 @@
           :aria-label="t('markdx.notebook.cellLabel', { number: view.cell.index + 1, language: view.cell.language || t('markdx.notebook.untagged') })"
         >
           <header>
-            <h3>{{ t('markdx.notebook.cellTitle', { number: view.cell.index + 1 }) }} <span class="nb-lang">{{ view.cell.language }}</span></h3>
+            <h3>{{ t('markdx.notebook.cellTitle', { number: view.cell.index + 1 }) }} <span class="nb-lang">{{ view.cell.language }}{{ view.cell.kernel ? ` · ${view.cell.kernel.name ?? t('markdx.notebook.kernel')}` : '' }}</span></h3>
             <span class="nb-status">{{ statusOf(view) }}</span>
             <button
               type="button"
@@ -159,7 +159,15 @@ import { createRuntimeFor, PYTHON_LANGUAGES } from '@/markdx/notebook/runtimes'
 const { t } = useI18n()
 const editorStore = useEditorStore()
 
-const makeRunner = () => createRunner(() => trusted.value, createRuntimeFor)
+const makeRunner = () =>
+  createRunner(
+    () => trusted.value,
+    (target) =>
+      createRuntimeFor(target, {
+        documentPath: editorStore.currentFile?.pathname ?? '',
+        interruptedMessage: t('markdx.notebook.interruptedMessage')
+      })
+  )
 
 const cells = computed(() => parseCells(editorStore.currentFile?.markdown ?? ''))
 const views = ref<CellView[]>([])
@@ -172,7 +180,6 @@ const pathname = (): string => editorStore.currentFile?.pathname ?? ''
 // its trust lasts as long as this window.
 const unsavedTrust = new Set<string>()
 let runner = makeRunner()
-let interrupted = false
 
 const say = async (message: string): Promise<void> => {
   announcement.value = ''
@@ -279,7 +286,6 @@ const runCell = async (index: number): Promise<boolean> => {
   const view = views.value[index]
   if (!view || running.value !== null) return false
   running.value = index
-  interrupted = false
   const outputs: CellOutput[] = []
   patchView(index, { outputs: [], stale: false })
   let ok = false
@@ -288,6 +294,7 @@ const runCell = async (index: number): Promise<boolean> => {
     // falls through to the runner, which refuses.
     if (
       trusted.value &&
+      !view.cell.kernel &&
       PYTHON_LANGUAGES.includes(view.cell.language) &&
       NEEDS_PACKAGES.test(view.cell.code) &&
       !(await ensurePythonPackages())
@@ -298,7 +305,7 @@ const runCell = async (index: number): Promise<boolean> => {
       })
       return false
     }
-    const result = await runner.run(view.cell.language, view.cell.code, (output) => {
+    const result = await runner.run(view.cell, view.cell.code, (output) => {
       outputs.push(output)
       patchView(index, { outputs: [...outputs] })
     })
@@ -312,7 +319,6 @@ const runCell = async (index: number): Promise<boolean> => {
     }
     throw error
   }
-  if (interrupted) outputs.push({ type: 'error', name: 'Interrupted', message: t('markdx.notebook.interruptedMessage') })
   patchView(index, {
     outputs: [...outputs],
     ranAt: new Date().toISOString(),
@@ -352,7 +358,6 @@ const untrust = async (): Promise<void> => {
 const interrupt = (): void => {
   if (running.value === null) return
   if (consent.value) answerConsent(false)
-  interrupted = true
   runner.interrupt()
 }
 const restart = async (): Promise<void> => {
