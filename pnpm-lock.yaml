@@ -102,6 +102,9 @@ importers:
       chokidar:
         specifier: ^5.0.0
         version: 5.0.0
+      citeproc:
+        specifier: 2.5.0
+        version: 2.5.0
       codemirror:
         specifier: ^5.65.21
         version: 5.65.21
@@ -4464,6 +4467,9 @@ packages:
   ci-info@4.4.0:
     resolution: {integrity: sha512-77PSwercCZU2Fc4sX94eF8k8Pxte6JAwL4/ICZLFjJLqegs7kCuAsqqj/70NQF6TvDpgFjkubQB2FW2ZZddvQg==}
     engines: {node: '>=8'}
+
+  citeproc@2.5.0:
+    resolution: {integrity: sha512-gCY1FpDCPnnCWiJ3gapf15+Vng43Idx/Yqd9s8vfPh7ghnTQjkYN75BOwoakSZGoMify9TeA3D8FigUGteAmJQ==}
 
   clean-regexp@1.0.0:
     resolution: {integrity: sha512-GfisEZEJvzKrmGWkvfhgzcz/BllN1USeqD2V6tg14OAOgaCD2Z/PUEuxnAZ/nPvmaHRG7a8y77p1T/IRQ4D1Hw==}
@@ -13770,6 +13776,8 @@ snapshots:
   ci-info@4.3.1: {}
 
   ci-info@4.4.0: {}
+
+  citeproc@2.5.0: {}
 
   clean-regexp@1.0.0:
     dependencies:

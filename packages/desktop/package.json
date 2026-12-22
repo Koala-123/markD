@@ -70,6 +70,7 @@
     "axios": "^1.18.0",
     "ced": "^2.0.0",
     "chokidar": "^5.0.0",
+    "citeproc": "2.5.0",
     "codemirror": "^5.65.21",
     "command-exists": "^1.2.9",
     "deep-equal": "^2.2.3",

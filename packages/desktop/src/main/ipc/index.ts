@@ -10,6 +10,7 @@ import { registerCmdHandlers } from './cmd'
 import { registerI18nHandlers } from './i18n'
 import { registerDeckHandlers } from '../markdx/deck/ipc'
 import { registerNotebookHandlers } from '../markdx/notebook/ipc'
+import { registerZoteroHandlers } from '../markdx/zotero/ipc'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -24,4 +25,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerI18nHandlers()
   registerDeckHandlers()
   registerNotebookHandlers()
+  registerZoteroHandlers()
 }

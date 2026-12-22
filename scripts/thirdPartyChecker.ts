@@ -20,6 +20,7 @@ const workspaceExclusions = ['packages/desktop', 'packages/muya']
   .concat('@marktext/file-icons')
   .join(';')
 
+// citeproc-js is dual-licensed; markDX elects CPAL-1.0 (file-level copyleft), never AGPL.
 const getLicenses = (rootDir, callback) => {
   checker.init(
     {
@@ -30,7 +31,7 @@ const getLicenses = (rootDir, callback) => {
       excludePackages: workspaceExclusions,
       json: true,
       onlyAllow:
-        'Unlicense;WTFPL;ISC;MIT;BSD;Apache-2.0;MIT*;Apache;Apache*;BSD*;CC0-1.0;CC-BY-4.0;CC-BY-3.0;OFL-1.1'
+        'Unlicense;WTFPL;ISC;MIT;BSD;Apache-2.0;MIT*;Apache;Apache*;BSD*;CC0-1.0;CC-BY-4.0;CC-BY-3.0;OFL-1.1;CPAL-1.0 OR AGPL-1.0'
     },
     function(err, packages) {
       callback(err, packages, checker)

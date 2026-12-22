@@ -34,6 +34,7 @@ import type { BufferedState as BufferedStateType } from './bufferedState'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { DeckPayload, DeckExportKind, DeckExportResult, UserThemes } from './markdxDeck'
 import type { NotebookHit, NotebookOp, NotebookResult, NotebookStart } from './markdxNotebook'
+import type { LibraryRequest, LibraryResult, PickResult } from './markdxZotero'
 
 // =================================================================
 // Invoke channels (renderer → main, returns Promise<T>)
@@ -59,6 +60,8 @@ export interface IpcInvokeChannels {
   'mt::markdx-nb-read': { args: [root: string]; ret: NotebookResult }
   'mt::markdx-nb-op': { args: [root: string, op: NotebookOp]; ret: NotebookResult }
   'mt::markdx-nb-search': { args: [root: string, query: string]; ret: NotebookHit[] }
+  'mt::markdx-zotero-pick': { args: []; ret: PickResult }
+  'mt::markdx-zotero-library': { args: [request: LibraryRequest]; ret: LibraryResult }
   'mt::fs::is-directory': { args: [path: string]; ret: boolean }
   'mt::fs::is-executable': { args: [path: string]; ret: boolean }
   'mt::fs::is-file': { args: [path: string]; ret: boolean }
