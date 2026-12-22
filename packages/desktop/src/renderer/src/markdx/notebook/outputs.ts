@@ -17,6 +17,8 @@ export interface StoredCell {
 export interface OutputsFile {
   version: 1
   cells: StoredCell[]
+  /** What an imported notebook said about itself (kernel, language); kept so an export can say it again. */
+  notebook?: { metadata: Record<string, unknown>; nbformat: number; nbformat_minor: number }
 }
 
 export const VEGA_LITE_MIME = 'application/vnd.vegalite.v5+json'
@@ -95,7 +97,12 @@ export const parseOutputsFile = (raw: string | null): OutputsFile => {
       ranAt: typeof item.ranAt === 'string' ? item.ranAt.slice(0, 40) : ''
     })
   }
-  return { version: 1, cells }
+  return { version: 1, cells, notebook: readNotebookInfo(parsed.notebook) }
+}
+
+const readNotebookInfo = (value: unknown): OutputsFile['notebook'] => {
+  if (!isRecord(value) || !isRecord(value.metadata) || JSON.stringify(value.metadata).length > 100_000) return undefined
+  return { metadata: value.metadata, nbformat: 4, nbformat_minor: Number(value.nbformat_minor) || 5 }
 }
 
 export interface CellView {
@@ -135,8 +142,9 @@ export const matchOutputs = (cells: Cell[], file: OutputsFile): CellView[] => {
   })
 }
 
-export const toOutputsFile = (views: CellView[]): OutputsFile => ({
+export const toOutputsFile = (views: CellView[], notebook?: OutputsFile['notebook']): OutputsFile => ({
   version: 1,
+  ...(notebook ? { notebook } : {}),
   cells: views
     .filter((view) => view.outputs.length > 0 || view.ranAt)
     .map((view) => ({

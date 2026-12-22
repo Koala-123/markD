@@ -1,32 +1,10 @@
+import { joinText, outputFromBundle, stripAnsi } from '../../../common/markdx/mime'
 import type { KernelOutput } from '../../../shared/types/markdxJupyter'
+
+export { stripAnsi }
 
 // Turns what a Jupyter kernel sends on its iopub channel into what the
 // notebook pane shows. Pure, so it is tested without a kernel.
-
-const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, 'g')
-export const stripAnsi = (text: string): string => text.replace(ANSI, '')
-
-// A notebook shows one representation of a result: the richest it can draw.
-const PREFERRED: Array<{ mime: string; json?: boolean }> = [
-  { mime: 'application/vnd.vegalite.v5+json', json: true },
-  { mime: 'text/html' },
-  { mime: 'image/svg+xml' },
-  { mime: 'image/png' },
-  { mime: 'text/plain' }
-]
-
-const asText = (value: unknown): string => (Array.isArray(value) ? value.join('') : String(value))
-
-const fromBundle = (data: unknown): KernelOutput | undefined => {
-  if (typeof data !== 'object' || data === null) return undefined
-  const bundle = data as Record<string, unknown>
-  for (const { mime, json } of PREFERRED) {
-    if (!(mime in bundle)) continue
-    const value = bundle[mime]
-    return { type: 'display', mime, data: json ? JSON.stringify(value) : asText(value) }
-  }
-  return undefined
-}
 
 export interface IopubMessage {
   header?: { msg_type?: string }
@@ -41,11 +19,14 @@ export const outputFromMessage = (message: IopubMessage): KernelOutput | undefin
       return {
         type: 'stream',
         name: content.name === 'stderr' ? 'stderr' : 'stdout',
-        text: asText(content.text)
+        text: joinText(content.text)
       }
     case 'execute_result':
     case 'display_data':
-      return fromBundle(content.data)
+    {
+      const shown = outputFromBundle(content.data)
+      return shown ? { type: 'display', ...shown } : undefined
+    }
     case 'error':
       return {
         type: 'error',

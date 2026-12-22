@@ -11,8 +11,8 @@ protected) and `BASELINE.md` (what "green" means here).
 | Phase 0: rebrand | **done**, pushed | `brand/markdx` |
 | Phase 1: modes shell | **done**, pushed | `markdx/phase-1-modes` |
 | Phase 2: Marp decks | **done except the items in "Phase 2 not finished"**, pushed | `markdx/phase-2-marp` |
-| Phase 3: notebooks | not started, **blocked on Q1** | `markdx/phase-3-notebooks` |
-| Phase 4: Zotero | not started, **blocked on Q1** | `markdx/phase-4-zotero` |
+| Phase 3: notebooks | **done except the items in "Phase 3 not finished"**, pushed | `markdx/phase-3-notebooks` |
+| Phase 4: Zotero | not started (Q1 answered: no upstream sync) | `markdx/phase-4-zotero` |
 | Phase 5: brand, UI, marketing | not started | `markdx/phase-5-brand` |
 
 ## Standing requirements added by the owner
@@ -180,9 +180,88 @@ live thumbnails while a block is open.
 - Muya's own selection and `.mu-thematic-break` structure are relied on for the
   caret and slide boundaries; a Muya change to that class name breaks both.
 
+## Phase 3 (notebooks): what exists
+
+A Notebook-mode file shows the document's `{run}` fences as cells in a pane
+beside the editor. The `.md` stays clean: a cell is a normal fenced block.
+
+- **Trust gate.** Nothing runs on open. A document starts untrusted; "Trust and
+  run" is stored per path in `userData/markdx-trust.json`. The check is in the
+  runner (`createRunner`), before any worker or kernel is created, and again in
+  the main process before a Jupyter kernel is touched. Tested: an untrusted file
+  creates no `Worker`, even when "Run all" is sent through the command palette.
+- **Outputs** go to `<dir>/.markdx/<file>.outputs.json`, written atomically. The
+  file is treated as untrusted input and validated when read. Each output is tied
+  to its cell by a fingerprint of language and source, so an edited cell shows
+  its old output marked stale instead of lying. They survive a restart (tested).
+- **JavaScript** cells run in a Web Worker (`display.table/html/svg/png/vega`).
+- **Python** cells run in Pyodide 314.0.8 (Python 3.14), in a Web Worker. The
+  runtime ships in the app and is served by a main-process scheme,
+  `markdx-pyodide://runtime/<file>`, from an allowlist. numpy, pandas and
+  matplotlib are **not** in the installer: they download once, after a consent
+  dialog that names the host and the size, from `cdn.jsdelivr.net`. Each file is
+  verified against the SHA-256 in the lock file that ships with the app. Plain
+  Python works offline.
+- **Jupyter kernels (3b).** A cell marked `{run kernel}` (default kernel for its
+  language) or `{run kernel=ir}` runs in a real kernel. The main process starts
+  `jupyter server` bound to 127.0.0.1 on a free port with a random token held in
+  memory; the renderer never sees the token. Interrupt and restart work; stdout,
+  stderr, text, HTML, SVG, PNG and Vega-Lite are shown. `jupyter` is found on
+  PATH and in the usual install folders, or through `MARKDX_JUPYTER`. I did not
+  add `@jupyterlab/services`: Node's `fetch` and `WebSocket` cover the three REST
+  calls and one socket needed, so there is no new dependency (D26).
+- **`.ipynb` (3c).** "Notebook: Import a Jupyter notebook" writes `<name>.md` and
+  its sidecar next to the notebook (never over an existing file; the original is
+  untouched). "Export .ipynb" builds a format 4 notebook from the document and
+  its outputs. Kernel metadata survives a round trip through the sidecar.
+- **HTML outputs** are sanitised (DOMPurify) and shown in `sandbox=""` iframes
+  with their own CSP. Vega-Lite is drawn in the renderer to an SVG image.
+- **Screen readers.** Each cell is a labelled group, outputs are labelled per
+  cell, status changes go through a live region, and the consent dialog is an
+  `alertdialog` that takes focus. Roles and names are tested; speech is not.
+
+### Phase 3 tested
+
+Unit: cell parsing (including `{run kernel}`), outputs file validation and
+matching, the runner's trust gate, tables, HTML sanitising, Jupyter message
+conversion, kernel choice, `.ipynb` import, export and round trip, Python package
+planning, the allowlist and the checksum refusal (885 tests in the whole suite).
+End to end (Electron): untrusted runs nothing; trust then table and chart;
+sidecar present and Markdown byte-identical; outputs survive a restart; an
+endless loop is interrupted; plain Python offline; the consent decline; import
+and export of `.ipynb`; no-Jupyter message. Two e2e tests are opt-in and **were
+run once by hand and passed**, but do not run in a plain `pnpm test:e2e`:
+`MARKDX_E2E_NETWORK=1` (the package download, a pandas table and a matplotlib
+plot) and `MARKDX_E2E_JUPYTER=<path to jupyter>` (a real kernel with state, a
+table, a plot, an error).
+
+### Phase 3 not finished
+
+- Trust is by **path**. A file edited outside the app, or replaced, stays
+  trusted. There is no hash check on trust.
+- JavaScript `let`/`const` at column 0 become `var` so cells share names; that
+  is a text rewrite, not a parser.
+- Interrupting or restarting a built-in runtime **drops its variables** (the
+  worker is terminated). Kernels keep theirs on interrupt and lose them on
+  restart, as in Jupyter.
+- Only numpy, pandas and matplotlib are offered for Python. `micropip` and other
+  packages are not.
+- HTML output frames have a fixed height; interactive widgets (ipywidgets) are
+  not supported, and neither is stdin (`input()`).
+- `.ipynb` import keeps text, code and common outputs. Cell metadata, ids,
+  attachments and execution counts are dropped (documented in `ipynb.ts`).
+- Kernels are per document and live until the app quits; there is no UI to list
+  or stop them yet. The Jupyter server is started with whatever Python the
+  `jupyter` command belongs to; markDX does not install anything.
+- Not tried: Windows and Linux (finding `jupyter`, the scheme, workers). Only
+  macOS was run. The download dialog was tried on a fast connection only.
+- **Muya has no cell widget.** The brief's 3a speaks of a "cell block" in the
+  editor; I built the cells as a pane beside the editor, because Muya is not
+  changed in this phase (D24).
+
 ## Next
 
-Phase 3 and 4 wait on Q1. Phase 5 (brand, UI, marketing) does not.
+Phase 4 (Zotero), then Phase 5 (brand, UI, marketing).
 
 ## Decisions
 
@@ -211,10 +290,14 @@ Phase 3 and 4 wait on Q1. Phase 5 (brand, UI, marketing) does not.
 | D21 | PNG-decoding for the visual diff happens in the page (canvas), not with `nativeImage`. | `nativeImage` decoding took the app down on one slide. |
 | D22 | SIL OFL 1.1 is an allowed licence, for bundled fonts (owner, 2026-12-22). | gaia's Lato and Roboto Mono are OFL. It lets an app embed fonts; the licence check's list and `THIRD-PARTY-LICENSES.txt` were updated. |
 | D23 | The audience window is opened by the presenter page (`window.open` by name) and filled by that page's script; the main process only allows that one window and forwards its keys with fixed strings. | A preload for the presenter would mean a second preload entry in the build config. The cost: the two windows only work together while the presenter page is alive, which is the only time they are wanted. |
+| D24 | Notebook cells live in a pane beside the editor, not inside Muya. | Changing Muya's block model is a larger, riskier change than the brief's behaviour needs (run button, status, output next to the code); the Markdown stays standard fences, so a later in-editor widget can replace the pane without changing files. |
+| D25 | Python packages download once after consent, and are checked against the shipped lock file's SHA-256. Pyodide's MPL-2.0 is an allowed licence (owner, 2026-12-22). | Bundling numpy/pandas/matplotlib would add tens of MB to every install. The checksum means the CDN is not trusted blindly. |
+| D26 | No `@jupyterlab/services`; the main process talks to Jupyter with `fetch` and `WebSocket`. | Three REST calls and one socket. Avoids a dependency tree (and its licences) for a few dozen lines. Say so if you want it in anyway. |
+| D27 | The renderer asks, but the main process also checks trust before starting a kernel. | A kernel is a whole process with the user's rights; a second check costs one line. |
 
 ## Open questions for the owner
 
-**Q1. Sync with upstream before the Muya-heavy phases?**
+**Q1. Sync with upstream before the Muya-heavy phases?** *Answered 2026-12-22: stay on this base, no sync.*
 Upstream `develop` is 430 commits ahead (0.24.0-dev) and has restructured Muya's
 inline renderer: `rules.ts`, `lexer.ts` and `renderer/inlineMath.ts`, which carry the
 fork's math fixes, no longer exist there. A trial merge reports 20 conflicts.

@@ -79,6 +79,12 @@
         {{ t('markdx.notebook.clear') }}
       </button>
       <button
+        type="button"
+        @click="exportIpynb"
+      >
+        {{ t('markdx.notebook.exportIpynb') }}
+      </button>
+      <button
         v-if="trusted"
         type="button"
         @click="untrust"
@@ -151,8 +157,10 @@ import {
   parseOutputsFile,
   toOutputsFile,
   type CellOutput,
-  type CellView
+  type CellView,
+  type OutputsFile
 } from '@/markdx/notebook/outputs'
+import { toIpynb } from '@/markdx/notebook/ipynb'
 import { createRunner, NotTrustedError } from '@/markdx/notebook/runner'
 import { createRuntimeFor, PYTHON_LANGUAGES } from '@/markdx/notebook/runtimes'
 
@@ -171,6 +179,8 @@ const makeRunner = () =>
 
 const cells = computed(() => parseCells(editorStore.currentFile?.markdown ?? ''))
 const views = ref<CellView[]>([])
+// What an imported notebook said about itself, carried through every save.
+let notebookInfo: OutputsFile['notebook']
 const running = ref<number | null>(null)
 const trusted = ref(false)
 const announcement = ref('')
@@ -210,21 +220,23 @@ const load = async (): Promise<void> => {
   ])
   if (token !== loadToken) return
   trusted.value = isTrusted
-  views.value = matchOutputs(cells.value, parseOutputsFile(stored))
+  const file = parseOutputsFile(stored)
+  notebookInfo = file.notebook
+  views.value = matchOutputs(cells.value, file)
 }
 watch(() => editorStore.currentFile?.id, load, { immediate: true })
 
 // Typing changes the cells; each keeps its outputs while its code is the same,
 // or is marked outdated while it is not.
 watch(cells, (next) => {
-  views.value = matchOutputs(next, toOutputsFile(views.value))
+  views.value = matchOutputs(next, toOutputsFile(views.value, notebookInfo))
 })
 
 const persist = async (): Promise<void> => {
   const where = pathname()
   if (!where) return
   try {
-    await invoke('mt::markdx-notebook-write', where, JSON.stringify(toOutputsFile(views.value)))
+    await invoke('mt::markdx-notebook-write', where, JSON.stringify(toOutputsFile(views.value, notebookInfo)))
   } catch (error) {
     await say(t('markdx.notebook.saveFailed', { message: (error as Error).message }))
   }
@@ -331,6 +343,17 @@ const runCell = async (index: number): Promise<boolean> => {
   return ok
 }
 
+const exportIpynb = async (): Promise<void> => {
+  const file = editorStore.currentFile
+  const text = toIpynb(file?.markdown ?? '', views.value, notebookInfo?.metadata)
+  try {
+    const result = await invoke('mt::markdx-ipynb-save', file?.filename ?? 'notebook.md', text)
+    if (result.status === 'saved') await say(t('markdx.notebook.exported', { path: result.path }))
+  } catch (error) {
+    await say(t('markdx.notebook.exportFailed', { message: (error as Error).message }))
+  }
+}
+
 const runAll = async (): Promise<void> => {
   for (let i = 0; i < views.value.length; i++) {
     if (!(await runCell(i))) return
@@ -383,7 +406,8 @@ const commands: Array<[string, () => void]> = [
   ['markdx:notebook-restart', restart],
   ['markdx:notebook-clear', clearOutputs],
   ['markdx:notebook-trust', trustAndRun],
-  ['markdx:notebook-untrust', untrust]
+  ['markdx:notebook-untrust', untrust],
+  ['markdx:notebook-export-ipynb', exportIpynb]
 ]
 onMounted(() => commands.forEach(([event, handler]) => bus.on(event, handler)))
 onBeforeUnmount(() => {

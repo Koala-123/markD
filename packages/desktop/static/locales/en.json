@@ -1007,7 +1007,9 @@
         "restart": "Notebook: Restart the runtime",
         "clear": "Notebook: Clear outputs",
         "trust": "Notebook: Trust this document and run",
-        "untrust": "Notebook: Stop trusting this document"
+        "untrust": "Notebook: Stop trusting this document",
+        "export-ipynb": "Notebook: Export as Jupyter notebook (.ipynb)",
+        "import-ipynb": "Notebook: Import a Jupyter notebook (.ipynb) as Markdown"
       },
       "deck": {
         "present": "Deck: Open presenter view",
@@ -1034,6 +1036,9 @@
       "restart": "Restart",
       "clear": "Clear outputs",
       "untrust": "Stop trusting",
+      "exportIpynb": "Export .ipynb",
+      "exported": "Exported to {path}",
+      "exportFailed": "The notebook could not be exported: {message}",
       "consentTitle": "Download Python packages?",
       "consentText": "Python needs {packages}. They are downloaded once from {host} ({size}), checked against the checksums shipped with the app, and kept in the app's data folder. After that, Python runs offline.",
       "sizeUnknown": "size not reported",

@@ -57,6 +57,12 @@ export interface IpcInvokeChannels {
   'mt::markdx-open-themes-folder': { args: []; ret: string }
   'mt::markdx-notebook-read': { args: [documentPath: string]; ret: string | null }
   'mt::markdx-notebook-write': { args: [documentPath: string, text: string]; ret: void }
+  'mt::markdx-ipynb-open': { args: []; ret: { status: 'ok'; path: string; text: string } | { status: 'canceled' } }
+  'mt::markdx-ipynb-write-import': { args: [source: string, markdown: string, sidecar: string]; ret: string }
+  'mt::markdx-ipynb-save': {
+    args: [suggestedName: string, text: string]
+    ret: { status: 'saved'; path: string } | { status: 'canceled' }
+  }
   'mt::markdx-trust-get': { args: [documentPath: string]; ret: boolean }
   'mt::markdx-jupyter-specs': { args: [documentPath: string]; ret: JupyterSpecs }
   'mt::markdx-jupyter-run': {
