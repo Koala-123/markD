@@ -3,7 +3,7 @@
   "version": "0.20.0-dev",
   "description": "markDX monorepo root",
   "private": true,
-  "homepage": "https://github.com/marktext/marktext",
+  "homepage": "https://github.com/Koala-123/markD",
   "packageManager": "pnpm@10.33.4",
   "engines": {
     "node": ">=20.19.0",

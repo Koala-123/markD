@@ -308,11 +308,19 @@ Options: run tests on Node 22 or 24 as CI does, or add
 without a decision; recommended: the script flag, a one-line edit to
 `packages/desktop/package.json`.
 
-**Q3. Real `appId`.** Phase 0 uses the placeholder `com.markdx.app` (in
+**Q3. Real `appId`. ANSWERED: decide at release.** Placeholder stays until then.
+
+**Q3 (original text).** Phase 0 uses the placeholder `com.markdx.app` (in
 `electron-builder.yml`, the Windows AppUserModelID and the Linux appdata id). The
 owner needs to choose the real one before any signed or published build.
 
-**Q4. Links and updates still point at MarkText.** Left alone because the brief
+**Q4. ANSWERED: point at the fork (`github.com/Koala-123/markD`).** Done: Help menu
+links, `GITHUB_REPO_URL` (crash-report issues) and both `package.json` `repository`/`homepage`
+fields, which also feed the updater's `app-update.yml`. The Twitter and sponsor items were
+removed because the fork has neither. `marktext.me/docs` links are unchanged (the editing
+docs are still upstream's). The updater cache folder name and Linux appdata file are not changed.
+
+**Q4 (original text).** Left alone because the brief
 says not to rename repository URLs, but three of them now mislead:
 
 - "Support markDX" in the Help menu opens MarkText's sponsor page.
@@ -328,7 +336,10 @@ says not to rename repository URLs, but three of them now mislead:
 Recommended: point Help and issue links at the fork, and hide "Check for Updates"
 until markDX has its own release feed. Needs the owner's URLs.
 
-**Q5. A protected e2e spec is out of date.** `test/e2e/export-pdf.spec.ts` fails 4
+**Q5. ANSWERED: fix the selector. Done** (`.button-primary` is now `.last()`; not re-run
+yet, see Phase 4 test pass).
+
+**Q5 (original text).**  `test/e2e/export-pdf.spec.ts` fails 4
 tests at baseline. Its selector `.print-settings-dialog .button-primary` now
 matches two buttons, Preview and Export, since the fork added Preview. The test is
 plainly stale rather than the feature broken. Not edited. Recommended one-line fix:

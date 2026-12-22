@@ -98,11 +98,11 @@ const clearExportSuccesses = async(page: Page): Promise<void> => {
 
 // Drive the real renderer export dialog: send the same IPC the menu item sends
 // (`mt::show-export-dialog`), wait for the export-settings dialog to render,
-// then click its primary "Export" button. That runs the renderer pipeline that
+// then click its "Export" button (the last primary one; Preview comes first). That runs the renderer pipeline that
 // renders the print webview and emits `mt::response-export` to main.
 const triggerPdfExportViaDialog = async(app: ElectronApplication, page: Page): Promise<void> => {
   await sendIpcToRenderer(app, 'mt::show-export-dialog', 'pdf')
-  const confirm = page.locator('.print-settings-dialog .button-primary')
+  const confirm = page.locator('.print-settings-dialog .button-primary').last()
   await confirm.waitFor({ state: 'visible', timeout: 10000 })
   await confirm.click()
 }

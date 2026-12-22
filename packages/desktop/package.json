@@ -26,10 +26,10 @@
       "url": "https://github.com/Tkaixiang"
     }
   ],
-  "homepage": "https://github.com/marktext/marktext",
+  "homepage": "https://github.com/Koala-123/markD",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/marktext/marktext.git"
+    "url": "git+https://github.com/Koala-123/markD.git"
   },
   "scripts": {
     "minify-locales": "tsx ../../scripts/minify-locales.ts",
