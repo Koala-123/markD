@@ -19,6 +19,33 @@
       </button>
     </div>
     <div
+      v-if="consent"
+      class="nb-trust nb-consent"
+      role="alertdialog"
+      aria-labelledby="nb-consent-title"
+      aria-describedby="nb-consent-text"
+    >
+      <h3 id="nb-consent-title">
+        {{ t('markdx.notebook.consentTitle') }}
+      </h3>
+      <p id="nb-consent-text">
+        {{ consentText }}
+      </p>
+      <button
+        ref="downloadButton"
+        type="button"
+        @click="answerConsent(true)"
+      >
+        {{ t('markdx.notebook.download') }}
+      </button>
+      <button
+        type="button"
+        @click="answerConsent(false)"
+      >
+        {{ t('markdx.notebook.cancel') }}
+      </button>
+    </div>
+    <div
       class="nb-toolbar"
       role="group"
       :aria-label="t('markdx.notebook.toolbar')"
@@ -112,6 +139,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { PythonPlan } from '@shared/types/markdxPython'
 import { useI18n } from 'vue-i18n'
 import { useEditorStore } from '@/store/editor'
 import bus from '@/bus'
@@ -126,17 +154,12 @@ import {
   type CellView
 } from '@/markdx/notebook/outputs'
 import { createRunner, NotTrustedError } from '@/markdx/notebook/runner'
-import { createJsRuntime } from '@/markdx/notebook/jsRuntime'
+import { createRuntimeFor, PYTHON_LANGUAGES } from '@/markdx/notebook/runtimes'
 
 const { t } = useI18n()
 const editorStore = useEditorStore()
 
-const JS_LANGUAGES = ['javascript', 'js', 'mjs']
-const makeRunner = () =>
-  createRunner(
-    () => trusted.value,
-    (language) => (JS_LANGUAGES.includes(language) ? createJsRuntime() : undefined)
-  )
+const makeRunner = () => createRunner(() => trusted.value, createRuntimeFor)
 
 const cells = computed(() => parseCells(editorStore.currentFile?.markdown ?? ''))
 const views = ref<CellView[]>([])
@@ -204,6 +227,54 @@ const patchView = (index: number, patch: Partial<CellView>): void => {
   views.value = views.value.map((view, i) => (i === index ? { ...view, ...patch } : view))
 }
 
+// Python's data packages are not in the installer. The first cell that needs
+// them asks once, says where they come from and how large they are, and only
+// then downloads. After that Python works offline.
+const consent = ref<PythonPlan | null>(null)
+const downloadButton = ref<HTMLButtonElement | null>(null)
+let consentResolve: ((agreed: boolean) => void) | undefined
+let pythonReady = false
+
+const megabytes = (bytes: number): string => `${Math.max(1, Math.round(bytes / 1048576))} MB`
+const consentText = computed(() => {
+  const plan = consent.value
+  if (!plan) return ''
+  return t('markdx.notebook.consentText', {
+    packages: plan.packages.map((pkg) => pkg.name).join(', '),
+    size: plan.totalBytes ? megabytes(plan.totalBytes) : t('markdx.notebook.sizeUnknown'),
+    host: plan.host
+  })
+})
+const answerConsent = (agreed: boolean): void => {
+  consent.value = null
+  consentResolve?.(agreed)
+  consentResolve = undefined
+}
+
+const NEEDS_PACKAGES = /^\s*(?:import|from)\s+(?:numpy|pandas|matplotlib)\b/m
+const ensurePythonPackages = async (): Promise<boolean> => {
+  if (pythonReady) return true
+  const plan = await invoke('mt::markdx-python-plan')
+  if (plan.installed) {
+    pythonReady = true
+    return true
+  }
+  consent.value = plan
+  await nextTick()
+  downloadButton.value?.focus()
+  const agreed = await new Promise<boolean>((resolve) => { consentResolve = resolve })
+  if (!agreed) return false
+  await say(t('markdx.notebook.downloading'))
+  try {
+    await invoke('mt::markdx-python-install')
+  } catch (error) {
+    await say(t('markdx.notebook.downloadFailed', { message: (error as Error).message }))
+    return false
+  }
+  pythonReady = true
+  return true
+}
+
 const runCell = async (index: number): Promise<boolean> => {
   const view = views.value[index]
   if (!view || running.value !== null) return false
@@ -213,6 +284,20 @@ const runCell = async (index: number): Promise<boolean> => {
   patchView(index, { outputs: [], stale: false })
   let ok = false
   try {
+    // Only an agreed, trusted run may reach for the network; an untrusted one
+    // falls through to the runner, which refuses.
+    if (
+      trusted.value &&
+      PYTHON_LANGUAGES.includes(view.cell.language) &&
+      NEEDS_PACKAGES.test(view.cell.code) &&
+      !(await ensurePythonPackages())
+    ) {
+      running.value = null
+      patchView(index, {
+        outputs: [{ type: 'error', name: 'NotRun', message: t('markdx.notebook.packagesDeclined') }]
+      })
+      return false
+    }
     const result = await runner.run(view.cell.language, view.cell.code, (output) => {
       outputs.push(output)
       patchView(index, { outputs: [...outputs] })
@@ -266,6 +351,7 @@ const untrust = async (): Promise<void> => {
 
 const interrupt = (): void => {
   if (running.value === null) return
+  if (consent.value) answerConsent(false)
   interrupted = true
   runner.interrupt()
 }

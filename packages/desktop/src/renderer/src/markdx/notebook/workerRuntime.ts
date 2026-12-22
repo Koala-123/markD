@@ -9,8 +9,12 @@ interface Message {
   ok?: boolean
 }
 
-/** Runs JavaScript in a Web Worker, started on first use and thrown away on interrupt. */
-export const createJsRuntime = (): Runtime => {
+/**
+ * Runs code in a Web Worker that is started on first use and thrown away on
+ * interrupt or restart. The worker speaks one protocol: it is sent
+ * `{ id, code }` and answers with `output` messages and one `done`.
+ */
+export const createWorkerRuntime = (spawn: () => Worker): Runtime => {
   let worker: Worker | undefined
   let nextId = 1
   let pending: { id: number; finish: (result: { ok: boolean }) => void } | undefined
@@ -22,7 +26,7 @@ export const createJsRuntime = (): Runtime => {
 
   return {
     run(code, emit) {
-      worker ??= new Worker(new URL('./worker/js.worker.ts', import.meta.url), { type: 'module' })
+      worker ??= spawn()
       const id = nextId++
       const active = worker
       return new Promise((resolve) => {

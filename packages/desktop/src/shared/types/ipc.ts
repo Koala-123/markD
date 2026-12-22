@@ -33,6 +33,7 @@ import type {
 import type { BufferedState as BufferedStateType } from './bufferedState'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { DeckPayload, DeckExportKind, DeckExportResult, UserThemes } from './markdxDeck'
+import type { PythonPlan } from './markdxPython'
 
 // =================================================================
 // Invoke channels (renderer → main, returns Promise<T>)
@@ -56,6 +57,8 @@ export interface IpcInvokeChannels {
   'mt::markdx-notebook-read': { args: [documentPath: string]; ret: string | null }
   'mt::markdx-notebook-write': { args: [documentPath: string, text: string]; ret: void }
   'mt::markdx-trust-get': { args: [documentPath: string]; ret: boolean }
+  'mt::markdx-python-plan': { args: []; ret: PythonPlan }
+  'mt::markdx-python-install': { args: []; ret: void }
   'mt::markdx-trust-set': { args: [documentPath: string, trusted: boolean]; ret: void }
   'mt::fs::is-directory': { args: [path: string]; ret: boolean }
   'mt::fs::is-executable': { args: [path: string]; ret: boolean }
